@@ -278,35 +278,95 @@
     };
   };
 
-  $('editNickBtn').onclick = () => {
+  $('editAccountBtn').onclick = () => {
     openModal(
-      'Change Nickname',
-      `<form id="nickForm">
+      'Edit Account',
+      `<form id="accountForm">
         <div class="form-group">
-          <label class="form-label">New Nickname</label>
-          <input id="newNickInput" class="input" value="${esc(state.user?.nickname || '')}" required />
+          <label class="form-label">Username</label>
+          <input id="accUsername" class="input" value="${esc(state.user?.username || '')}" placeholder="Username" required />
         </div>
+        <div class="form-group">
+          <label class="form-label">Nickname</label>
+          <input id="accNickname" class="input" value="${esc(state.user?.nickname || '')}" placeholder="Nickname" required />
+        </div>
+        <div style="border-top:1px solid var(--border);margin:14px 0 12px;padding-top:12px">
+          <div class="form-label" style="color:var(--accent);margin-bottom:8px">Change Password (Optional)</div>
+          <div class="form-group">
+            <label class="form-label">Current Password</label>
+            <div class="pw-wrap">
+              <input id="accCurPw" class="input" type="password" placeholder="Current Password" />
+              <button type="button" class="pw-toggle" data-modal-pw="accCurPw">👁</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">New Password</label>
+            <div class="pw-wrap">
+              <input id="accNewPw" class="input" type="password" placeholder="New Password" />
+              <button type="button" class="pw-toggle" data-modal-pw="accNewPw">👁</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Confirm New Password</label>
+            <div class="pw-wrap">
+              <input id="accConfPw" class="input" type="password" placeholder="Confirm New Password" />
+              <button type="button" class="pw-toggle" data-modal-pw="accConfPw">👁</button>
+            </div>
+          </div>
+        </div>
+        <div id="accErr" class="error-banner hidden"></div>
         <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" id="cancelNick">Cancel</button>
-          <button type="submit" class="btn btn-primary">Save</button>
+          <button type="button" class="btn btn-ghost" id="cancelAcc">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Changes</button>
         </div>
       </form>`
     );
-    $('cancelNick').onclick = closeModal;
-    $('nickForm').onsubmit = async (e) => {
+
+    $('modalBody')
+      .querySelectorAll('[data-modal-pw]')
+      .forEach((btn) => {
+        btn.onclick = () => {
+          const inp = $(btn.dataset.modalPw);
+          if (!inp) return;
+          const showing = inp.type === 'text';
+          inp.type = showing ? 'password' : 'text';
+          btn.textContent = showing ? '👁' : '🙈';
+        };
+      });
+
+    $('cancelAcc').onclick = closeModal;
+    $('accountForm').onsubmit = async (e) => {
       e.preventDefault();
+      $('accErr').classList.add('hidden');
+      const username = $('accUsername').value.trim();
+      const nickname = $('accNickname').value.trim();
+      const currentPassword = $('accCurPw').value;
+      const newPassword = $('accNewPw').value;
+      const confirmPassword = $('accConfPw').value;
+
+      if (newPassword && newPassword !== confirmPassword) {
+        $('accErr').textContent = 'New passwords do not match.';
+        $('accErr').classList.remove('hidden');
+        return;
+      }
+
       try {
         const res = await api('/api/auth', {
           method: 'PUT',
-          body: JSON.stringify({ nickname: $('newNickInput').value.trim() }),
+          body: JSON.stringify({ username, nickname, currentPassword, newPassword }),
         });
         state.user = res.user;
+        if (res.token) {
+          state.token = res.token;
+          localStorage.setItem(TOKEN_KEY, res.token);
+        }
         renderUserChip();
         closeModal();
-        showToast('Nickname updated!');
+        showToast('Account updated!');
         loadProjects();
       } catch (err) {
-        alert(err.message);
+        $('accErr').textContent = err.message;
+        $('accErr').classList.remove('hidden');
       }
     };
   };

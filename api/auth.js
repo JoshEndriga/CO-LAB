@@ -37,22 +37,69 @@ export default async function handler(req, res) {
       return res.status(200).json({ user: meRows[0], users });
     }
 
-    // PUT: update own nickname
+    // PUT: edit own account (username, nickname, and/or password)
     if (req.method === 'PUT') {
       const session = verifyToken(req.headers.authorization);
       if (!session?.uid) return res.status(401).json({ error: 'Unauthorized' });
 
-      const nickname = (req.body?.nickname || '').toString().trim();
-      if (nickname.length < 2 || nickname.length > 32) {
+      const curRows = await sql`
+        SELECT id, username, nickname, password_hash
+        FROM colab_users
+        WHERE id = ${session.uid}
+      `;
+      if (curRows.length === 0) return res.status(404).json({ error: 'User not found.' });
+      const cur = curRows[0];
+
+      const nextUsername =
+        req.body?.username !== undefined
+          ? req.body.username.toString().trim().toLowerCase()
+          : cur.username;
+      const nextNickname =
+        req.body?.nickname !== undefined
+          ? req.body.nickname.toString().trim()
+          : cur.nickname;
+      const currentPassword = (req.body?.currentPassword || '').toString();
+      const newPassword = (req.body?.newPassword || '').toString();
+
+      if (!/^[a-z0-9_.-]{3,24}$/.test(nextUsername)) {
+        return res.status(400).json({
+          error: 'Username must be 3–24 characters (letters, numbers, _, ., -).',
+        });
+      }
+      if (nextNickname.length < 2 || nextNickname.length > 32) {
         return res.status(400).json({ error: 'Nickname must be 2–32 characters.' });
       }
+
+      if (nextUsername !== cur.username) {
+        const dup = await sql`
+          SELECT id FROM colab_users
+          WHERE username = ${nextUsername} AND id <> ${session.uid}
+        `;
+        if (dup.length > 0) {
+          return res.status(409).json({ error: 'That username is already taken.' });
+        }
+      }
+
+      let nextPwHash = cur.password_hash;
+      if (newPassword.length > 0) {
+        if (!currentPassword || !verifyPassword(currentPassword, cur.password_hash)) {
+          return res.status(403).json({ error: 'Current password is incorrect.' });
+        }
+        if (newPassword.length < 6) {
+          return res.status(400).json({ error: 'New password must be at least 6 characters.' });
+        }
+        nextPwHash = hashPassword(newPassword);
+      }
+
       const updated = await sql`
         UPDATE colab_users
-        SET nickname = ${nickname}
+        SET username = ${nextUsername}, nickname = ${nextNickname}, password_hash = ${nextPwHash}
         WHERE id = ${session.uid}
         RETURNING id, username, nickname
       `;
-      return res.status(200).json({ user: updated[0] });
+      const user = updated[0];
+      const token = signToken(user);
+      return res.status(200).json({ user, token });
     }
 
     // POST: login or register
