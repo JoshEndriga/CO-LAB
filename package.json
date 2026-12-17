@@ -1,0 +1,10 @@
+{
+  "name": "co-lab",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "CO-LAB — Private Project Collaboration, Prompt Planning Vault, and Direct/Group Chat.",
+  "dependencies": {
+    "@neondatabase/serverless": "^0.10.4"
+  }
+}

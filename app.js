@@ -1,0 +1,855 @@
+(() => {
+  const TOKEN_KEY = 'colab_token_v1';
+  const state = {
+    token: localStorage.getItem(TOKEN_KEY) || '',
+    user: null,
+    users: [],
+    projects: [],
+    notes: [],
+    rooms: [],
+    activeView: 'projects',
+    projectFilter: 'all',
+    projectSearch: '',
+    noteFilter: 'all',
+    noteSearch: '',
+    activeRoomId: null,
+    messages: [],
+    chatPollTimer: null,
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  function esc(str = '') {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function showToast(msg) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.add('hidden'), 2000);
+  }
+
+  async function api(path, opts = {}) {
+    const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+    if (state.token) headers.Authorization = `Bearer ${state.token}`;
+    const res = await fetch(path, { ...opts, headers });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+    return data;
+  }
+
+  // ==================== AUTH ====================
+  let isRegister = false;
+  function setAuthMode(reg) {
+    isRegister = reg;
+    $('tabLogin').classList.toggle('active', !reg);
+    $('tabRegister').classList.toggle('active', reg);
+    $('regNicknameGroup').classList.toggle('hidden', !reg);
+    $('regCodeGroup').classList.toggle('hidden', !reg);
+    $('authSubmitBtn').textContent = reg ? 'Create CO-LAB Account' : 'Sign In to CO-LAB';
+    $('authError').classList.add('hidden');
+  }
+
+  $('tabLogin').onclick = () => setAuthMode(false);
+  $('tabRegister').onclick = () => setAuthMode(true);
+
+  $('authForm').onsubmit = async (e) => {
+    e.preventDefault();
+    $('authError').classList.add('hidden');
+    const username = $('authUsername').value.trim();
+    const password = $('authPassword').value;
+    const nickname = $('authNickname').value.trim();
+    const inviteCode = $('authInvite').value.trim();
+
+    try {
+      const data = await api('/api/auth', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: isRegister ? 'register' : 'login',
+          username,
+          password,
+          nickname,
+          inviteCode,
+        }),
+      });
+      state.token = data.token;
+      localStorage.setItem(TOKEN_KEY, data.token);
+      await bootWorkspace();
+    } catch (err) {
+      $('authError').textContent = err.message;
+      $('authError').classList.remove('hidden');
+    }
+  };
+
+  $('logoutBtn').onclick = () => {
+    clearInterval(state.chatPollTimer);
+    state.token = '';
+    state.user = null;
+    localStorage.removeItem(TOKEN_KEY);
+    $('appView').classList.add('hidden');
+    $('authView').classList.remove('hidden');
+  };
+
+  // ==================== MODAL ====================
+  function openModal(title, html) {
+    $('modalTitle').textContent = title;
+    $('modalBody').innerHTML = html;
+    $('modalBackdrop').classList.remove('hidden');
+  }
+  function closeModal() {
+    $('modalBackdrop').classList.add('hidden');
+    $('modalBody').innerHTML = '';
+  }
+  $('modalCloseBtn').onclick = closeModal;
+  $('modalBackdrop').onclick = (e) => {
+    if (e.target === $('modalBackdrop')) closeModal();
+  };
+
+  // ==================== NAVIGATION & DRAWER ====================
+  function closeDrawer() {
+    $('sidebar').classList.remove('open');
+    $('drawerBackdrop').classList.remove('open');
+  }
+  $('menuToggleBtn').onclick = () => {
+    $('sidebar').classList.toggle('open');
+    $('drawerBackdrop').classList.toggle('open');
+  };
+  $('drawerBackdrop').onclick = closeDrawer;
+
+  document.querySelectorAll('.nav-btn').forEach((btn) => {
+    btn.onclick = () => {
+      switchView(btn.dataset.view);
+      closeDrawer();
+    };
+  });
+
+  function switchView(view) {
+    state.activeView = view;
+    document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+    $('viewProjects').classList.toggle('hidden', view !== 'projects');
+    $('viewPlanning').classList.toggle('hidden', view !== 'planning');
+    $('viewChat').classList.toggle('hidden', view !== 'chat');
+
+    const titles = {
+      projects: 'Project Board',
+      planning: 'Planning Vault (Copy & Paste)',
+      chat: 'Team Chat',
+    };
+    $('viewTitle').textContent = titles[view] || 'CO-LAB';
+
+    if (view === 'projects') loadProjects();
+    if (view === 'planning') loadNotes();
+    if (view === 'chat') loadRooms();
+  }
+
+  $('editNickBtn').onclick = () => {
+    openModal(
+      'Change Nickname',
+      `<form id="nickForm">
+        <div class="form-group">
+          <label class="form-label">New Nickname</label>
+          <input id="newNickInput" class="input" value="${esc(state.user?.nickname || '')}" required />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" id="cancelNick">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </form>`
+    );
+    $('cancelNick').onclick = closeModal;
+    $('nickForm').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api('/api/auth', {
+          method: 'PUT',
+          body: JSON.stringify({ nickname: $('newNickInput').value.trim() }),
+        });
+        state.user = res.user;
+        renderUserChip();
+        closeModal();
+        showToast('Nickname updated!');
+        loadProjects();
+      } catch (err) {
+        alert(err.message);
+      }
+    };
+  };
+
+  function renderUserChip() {
+    $('meNickname').textContent = state.user?.nickname || '';
+    $('meUsername').textContent = `@${state.user?.username || ''}`;
+  }
+
+  // ==================== PROJECT BOARD ====================
+  async function loadProjects() {
+    try {
+      const data = await api('/api/projects');
+      state.projects = data.projects || [];
+      renderProjects();
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  $('projectSearch').oninput = (e) => {
+    state.projectSearch = e.target.value.trim().toLowerCase();
+    renderProjects();
+  };
+  document.querySelectorAll('[data-pfilter]').forEach((btn) => {
+    btn.onclick = () => {
+      state.projectFilter = btn.dataset.pfilter;
+      document.querySelectorAll('[data-pfilter]').forEach((b) => b.classList.toggle('active', b === btn));
+      renderProjects();
+    };
+  });
+
+  function renderProjects() {
+    const q = state.projectSearch;
+    const filtered = state.projects.filter((p) => {
+      if (state.projectFilter === 'mine' && p.owner_id !== state.user?.id) return false;
+      if (!q) return true;
+      return (
+        p.title.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q) ||
+        p.tags.toLowerCase().includes(q) ||
+        p.owner_nickname.toLowerCase().includes(q)
+      );
+    });
+
+    const groups = { planned: [], wip: [], done: [] };
+    for (const p of filtered) {
+      (groups[p.status] || groups.planned).push(p);
+    }
+
+    $('countPlanned').textContent = groups.planned.length;
+    $('countWip').textContent = groups.wip.length;
+    $('countDone').textContent = groups.done.length;
+
+    const renderCol = (elId, items) => {
+      const el = $(elId);
+      if (!items.length) {
+        el.innerHTML = `<div class="empty-state" style="padding:18px 8px;font-size:12px">No projects here yet.</div>`;
+        return;
+      }
+      el.innerHTML = items
+        .map((p) => {
+          const isMine = p.owner_id === state.user?.id;
+          const tags = (p.tags || '')
+            .split(',')
+            .map((t) => t.trim())
+            .filter(Boolean);
+          return `<div class="project-card">
+            <div class="project-title">${esc(p.title)}</div>
+            <div class="project-owner">by ${esc(p.owner_nickname)}</div>
+            ${p.description ? `<div class="project-desc">${esc(p.description)}</div>` : ''}
+            ${tags.length ? `<div class="tag-row">${tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
+            <div class="card-actions">
+              <span class="status-badge status-${esc(p.status)}">${p.status === 'wip' ? 'In Progress' : esc(p.status)}</span>
+              ${
+                isMine
+                  ? `<div style="display:flex;gap:5px">
+                      <select class="select mono" style="padding:4px 6px;font-size:11px;width:auto" data-move="${esc(p.id)}">
+                        <option value="planned" ${p.status === 'planned' ? 'selected' : ''}>Planned</option>
+                        <option value="wip" ${p.status === 'wip' ? 'selected' : ''}>WIP</option>
+                        <option value="done" ${p.status === 'done' ? 'selected' : ''}>Done</option>
+                      </select>
+                      <button class="btn btn-ghost btn-sm" data-pedit="${esc(p.id)}">Edit</button>
+                      <button class="btn btn-danger btn-sm" data-pdel="${esc(p.id)}">✕</button>
+                    </div>`
+                  : ''
+              }
+            </div>
+          </div>`;
+        })
+        .join('');
+
+      el.querySelectorAll('[data-move]').forEach((sel) => {
+        sel.onchange = async () => {
+          await api('/api/projects', {
+            method: 'PUT',
+            body: JSON.stringify({ id: sel.dataset.move, status: sel.value }),
+          });
+          showToast('Status updated!');
+          loadProjects();
+        };
+      });
+      el.querySelectorAll('[data-pedit]').forEach((btn) => {
+        btn.onclick = () => {
+          const proj = state.projects.find((x) => x.id === btn.dataset.pedit);
+          if (proj) openProjectModal(proj);
+        };
+      });
+      el.querySelectorAll('[data-pdel]').forEach((btn) => {
+        btn.onclick = async () => {
+          if (!confirm('Delete this project?')) return;
+          await api(`/api/projects?id=${encodeURIComponent(btn.dataset.pdel)}`, { method: 'DELETE' });
+          showToast('Project deleted');
+          loadProjects();
+        };
+      });
+    };
+
+    renderCol('colPlanned', groups.planned);
+    renderCol('colWip', groups.wip);
+    renderCol('colDone', groups.done);
+  }
+
+  function findSimilarProjects(inputText, excludeId = null) {
+    const words = inputText
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 3);
+    if (!words.length) return [];
+    return state.projects.filter((p) => {
+      if (excludeId && p.id === excludeId) return false;
+      const hay = `${p.title} ${p.tags} ${p.description}`.toLowerCase();
+      return words.some((w) => hay.includes(w));
+    });
+  }
+
+  function openProjectModal(existing = null) {
+    openModal(
+      existing ? 'Edit Project' : 'Add New Project',
+      `<form id="projForm">
+        <div class="form-group">
+          <label class="form-label">Project Title</label>
+          <input id="pTitle" class="input" value="${esc(existing?.title || '')}" placeholder="e.g. Smart Attendance Tracker" required />
+          <div id="simBox" class="sim-box hidden"></div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Status</label>
+          <select id="pStatus" class="select">
+            <option value="planned" ${(existing?.status || 'planned') === 'planned' ? 'selected' : ''}>Planned</option>
+            <option value="wip" ${existing?.status === 'wip' ? 'selected' : ''}>Work in Progress</option>
+            <option value="done" ${existing?.status === 'done' ? 'selected' : ''}>Done</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Tags (comma separated)</label>
+          <input id="pTags" class="input" value="${esc(existing?.tags || '')}" placeholder="web, ai, mobile, tracker" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Description</label>
+          <textarea id="pDesc" class="textarea" placeholder="What is this project about?">${esc(existing?.description || '')}</textarea>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" id="pCancel">Cancel</button>
+          <button type="submit" class="btn btn-primary">${existing ? 'Save Changes' : 'Create Project'}</button>
+        </div>
+      </form>`
+    );
+
+    const checkSim = () => {
+      const q = `${$('pTitle').value} ${$('pTags').value}`.trim();
+      const matches = findSimilarProjects(q, existing?.id);
+      const box = $('simBox');
+      if (!matches.length) {
+        box.classList.add('hidden');
+        return;
+      }
+      box.classList.remove('hidden');
+      box.innerHTML = `<div class="sim-title">⚠ Similar existing project(s) found — check before picking:</div>
+        ${matches
+          .slice(0, 4)
+          .map(
+            (m) =>
+              `<div class="sim-item">• <strong>${esc(m.title)}</strong> by ${esc(m.owner_nickname)} (${m.status === 'wip' ? 'WIP' : esc(m.status)})</div>`
+          )
+          .join('')}`;
+    };
+
+    $('pTitle').oninput = checkSim;
+    $('pTags').oninput = checkSim;
+    $('pCancel').onclick = closeModal;
+
+    $('projForm').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api('/api/projects', {
+          method: existing ? 'PUT' : 'POST',
+          body: JSON.stringify({
+            id: existing?.id,
+            title: $('pTitle').value.trim(),
+            status: $('pStatus').value,
+            tags: $('pTags').value.trim(),
+            description: $('pDesc').value.trim(),
+          }),
+        });
+        closeModal();
+        showToast(existing ? 'Project updated!' : 'Project added to board!');
+        loadProjects();
+      } catch (err) {
+        alert(err.message);
+      }
+    };
+  }
+  $('newProjectBtn').onclick = () => openProjectModal(null);
+
+  // ==================== PLANNING VAULT (COPY-PASTE) ====================
+  async function loadNotes() {
+    try {
+      const data = await api('/api/notes');
+      state.notes = data.notes || [];
+      renderNotes();
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  $('noteSearch').oninput = (e) => {
+    state.noteSearch = e.target.value.trim().toLowerCase();
+    renderNotes();
+  };
+  document.querySelectorAll('[data-nfilter]').forEach((btn) => {
+    btn.onclick = () => {
+      state.noteFilter = btn.dataset.nfilter;
+      document.querySelectorAll('[data-nfilter]').forEach((b) => b.classList.toggle('active', b === btn));
+      renderNotes();
+    };
+  });
+
+  function renderNotes() {
+    const q = state.noteSearch;
+    const items = state.notes.filter((n) => {
+      if (state.noteFilter === 'mine' && n.owner_id !== state.user?.id) return false;
+      if (state.noteFilter === 'shared' && !n.is_shared) return false;
+      if (!q) return true;
+      return n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q);
+    });
+
+    const el = $('notesGrid');
+    if (!items.length) {
+      el.innerHTML = `<div class="empty-state" style="grid-column:1/-1">No saved prompts or plans yet. Click <strong>+ New Plan / Prompt</strong> to draft one!</div>`;
+      return;
+    }
+
+    el.innerHTML = items
+      .map((n) => {
+        const isMine = n.owner_id === state.user?.id;
+        return `<div class="note-card">
+          <div class="note-head">
+            <div>
+              <div class="note-title">${esc(n.title)}</div>
+              <div class="note-meta">by ${esc(n.owner_nickname)} • ${n.is_shared ? 'Shared with team' : 'Private (Only me)'}</div>
+            </div>
+            <button class="btn btn-primary btn-sm" data-ncopy="${esc(n.id)}">📋 Copy</button>
+          </div>
+          <pre class="note-pre mono">${esc(n.content)}</pre>
+          ${
+            isMine
+              ? `<div style="display:flex;justify-content:flex-end;gap:6px">
+                  <button class="btn btn-ghost btn-sm" data-nedit="${esc(n.id)}">Edit</button>
+                  <button class="btn btn-danger btn-sm" data-ndel="${esc(n.id)}">Delete</button>
+                </div>`
+              : ''
+          }
+        </div>`;
+      })
+      .join('');
+
+    el.querySelectorAll('[data-ncopy]').forEach((btn) => {
+      btn.onclick = async () => {
+        const note = state.notes.find((x) => x.id === btn.dataset.ncopy);
+        if (!note) return;
+        try {
+          await navigator.clipboard.writeText(note.content);
+          showToast('Copied to clipboard!');
+        } catch {
+          const ta = document.createElement('textarea');
+          ta.value = note.content;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+          showToast('Copied to clipboard!');
+        }
+      };
+    });
+    el.querySelectorAll('[data-nedit]').forEach((btn) => {
+      btn.onclick = () => {
+        const note = state.notes.find((x) => x.id === btn.dataset.nedit);
+        if (note) openNoteModal(note);
+      };
+    });
+    el.querySelectorAll('[data-ndel]').forEach((btn) => {
+      btn.onclick = async () => {
+        if (!confirm('Delete this saved plan/prompt?')) return;
+        await api(`/api/notes?id=${encodeURIComponent(btn.dataset.ndel)}`, { method: 'DELETE' });
+        showToast('Deleted');
+        loadNotes();
+      };
+    });
+  }
+
+  function openNoteModal(existing = null) {
+    openModal(
+      existing ? 'Edit Plan / Prompt' : 'New Plan / Prompt',
+      `<form id="noteForm">
+        <div class="form-group">
+          <label class="form-label">Title</label>
+          <input id="nTitle" class="input" value="${esc(existing?.title || '')}" placeholder="e.g. AI Prompt for Landing Page" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Text / Prompt Content (Ready for 1-Click Copy)</label>
+          <textarea id="nContent" class="textarea mono" style="min-height:170px" placeholder="Write or paste your prompt, notes, or code snippet here...">${esc(existing?.content || '')}</textarea>
+        </div>
+        <label class="member-pick" style="margin-top:6px">
+          <input id="nShared" type="checkbox" ${existing?.is_shared ? 'checked' : ''} />
+          <span>Share with all CO-LAB members (unchecked = Private to you only)</span>
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" id="nCancel">Cancel</button>
+          <button type="submit" class="btn btn-primary">${existing ? 'Save' : 'Save to Vault'}</button>
+        </div>
+      </form>`
+    );
+    $('nCancel').onclick = closeModal;
+    $('noteForm').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api('/api/notes', {
+          method: existing ? 'PUT' : 'POST',
+          body: JSON.stringify({
+            id: existing?.id,
+            title: $('nTitle').value.trim(),
+            content: $('nContent').value,
+            isShared: $('nShared').checked,
+          }),
+        });
+        closeModal();
+        showToast('Saved to Planning Vault!');
+        loadNotes();
+      } catch (err) {
+        alert(err.message);
+      }
+    };
+  }
+  $('newNoteBtn').onclick = () => openNoteModal(null);
+
+  // ==================== TEAM CHAT (DIRECT & GROUP) ====================
+  function getRoomDisplayTitle(room) {
+    if (room.is_group) return `# ${room.name}`;
+    const other = (room.members || []).find((m) => m.id !== state.user?.id);
+    return other ? other.nickname : 'Direct Chat';
+  }
+
+  async function loadRooms() {
+    try {
+      const data = await api('/api/rooms');
+      state.rooms = data.rooms || [];
+      renderRooms();
+      if (state.activeRoomId) {
+        const cur = state.rooms.find((r) => r.id === state.activeRoomId);
+        if (cur) renderChatHeader(cur);
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  function renderRooms() {
+    const groups = state.rooms.filter((r) => r.is_group);
+    const dms = state.rooms.filter((r) => !r.is_group);
+
+    const renderGroupList = (label, list) => {
+      if (!list.length) return '';
+      return `<div class="room-section-label">${label}</div>` +
+        list
+          .map(
+            (r) => `<button class="room-item ${r.id === state.activeRoomId ? 'active' : ''}" data-room="${esc(r.id)}">
+              <div class="room-name">${esc(getRoomDisplayTitle(r))}</div>
+              <div class="room-preview">${esc(r.last_message || 'No messages yet')}</div>
+            </button>`
+          )
+          .join('');
+    };
+
+    const html = renderGroupList('Group Chats', groups) + renderGroupList('Direct Messages', dms);
+    $('roomList').innerHTML = html || `<div class="empty-state" style="font-size:12px">No chats yet.<br/>Click + Group or + Direct.</div>`;
+
+    $('roomList').querySelectorAll('[data-room]').forEach((btn) => {
+      btn.onclick = () => selectRoom(btn.dataset.room);
+    });
+  }
+
+  function renderChatHeader(room) {
+    $('chatRoomTitle').textContent = getRoomDisplayTitle(room);
+    const memberNames = (room.members || []).map((m) => m.nickname).join(', ');
+    $('chatMembersSub').textContent = room.is_group
+      ? `${room.members.length} members: ${memberNames}`
+      : 'Direct Message';
+    $('groupActions').classList.toggle('hidden', !room.is_group);
+  }
+
+  async function selectRoom(roomId) {
+    state.activeRoomId = roomId;
+    const room = state.rooms.find((r) => r.id === roomId);
+    $('viewChat').classList.add('room-selected');
+    $('chatEmptyState').classList.add('hidden');
+    $('chatActiveWrap').classList.remove('hidden');
+    if (room) renderChatHeader(room);
+    renderRooms();
+    await loadMessages(true);
+  }
+
+  $('mobileBackBtn').onclick = () => {
+    $('viewChat').classList.remove('room-selected');
+  };
+
+  async function loadMessages(scrollToBottom = false) {
+    if (!state.activeRoomId) return;
+    try {
+      const data = await api(`/api/messages?roomId=${encodeURIComponent(state.activeRoomId)}`);
+      const next = data.messages || [];
+      const changed = next.length !== state.messages.length || next[next.length - 1]?.id !== state.messages[state.messages.length - 1]?.id;
+      state.messages = next;
+      if (changed || scrollToBottom) {
+        renderMessages(scrollToBottom || changed);
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  function renderMessages(scrollBottom) {
+    const feed = $('chatFeed');
+    if (!state.messages.length) {
+      feed.innerHTML = `<div class="empty-state">Start the conversation below.</div>`;
+      return;
+    }
+    feed.innerHTML = state.messages
+      .map((m) => {
+        const mine = m.sender_id === state.user?.id;
+        const time = new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        return `<div class="msg-bubble ${mine ? 'mine' : ''}">
+          <div class="msg-meta">
+            <span class="msg-sender">${esc(m.sender_nickname)}</span>
+            <span class="msg-time mono">${esc(time)}</span>
+          </div>
+          <div class="msg-body">${esc(m.body)}</div>
+        </div>`;
+      })
+      .join('');
+    if (scrollBottom) feed.scrollTop = feed.scrollHeight;
+  }
+
+  $('chatComposer').onsubmit = async (e) => {
+    e.preventDefault();
+    const body = $('chatInput').value.trim();
+    if (!body || !state.activeRoomId) return;
+    $('chatInput').value = '';
+    try {
+      await api('/api/messages', {
+        method: 'POST',
+        body: JSON.stringify({ roomId: state.activeRoomId, body }),
+      });
+      await loadMessages(true);
+      loadRooms();
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  // New Direct Message
+  $('newDmBtn').onclick = () => {
+    const others = state.users.filter((u) => u.id !== state.user?.id);
+    if (!others.length) {
+      alert('No other registered members yet.');
+      return;
+    }
+    openModal(
+      'Start Direct Chat',
+      `<div class="member-pick-list">
+        ${others
+          .map(
+            (u) => `<button class="btn btn-ghost" style="justify-content:space-between" data-dm-uid="${esc(u.id)}">
+              <span>${esc(u.nickname)}</span>
+              <span class="mono" style="font-size:11px;color:var(--muted)">@${esc(u.username)}</span>
+            </button>`
+          )
+          .join('')}
+      </div>`
+    );
+    $('modalBody')
+      .querySelectorAll('[data-dm-uid]')
+      .forEach((btn) => {
+        btn.onclick = async () => {
+          try {
+            const res = await api('/api/rooms', {
+              method: 'POST',
+              body: JSON.stringify({ isGroup: false, targetUserId: btn.dataset.dmUid }),
+            });
+            closeModal();
+            await loadRooms();
+            selectRoom(res.roomId);
+          } catch (err) {
+            alert(err.message);
+          }
+        };
+      });
+  };
+
+  // New Group Chat
+  $('newGroupBtn').onclick = () => {
+    const others = state.users.filter((u) => u.id !== state.user?.id);
+    openModal(
+      'Create Group Chat',
+      `<form id="grpForm">
+        <div class="form-group">
+          <label class="form-label">Group Chat Name</label>
+          <input id="gName" class="input" placeholder="e.g. Capstone Squad / Group 3" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Add Members</label>
+          <div class="member-pick-list">
+            ${
+              others.length
+                ? others
+                    .map(
+                      (u) => `<label class="member-pick">
+                        <input type="checkbox" value="${esc(u.id)}" />
+                        <span>${esc(u.nickname)} <span class="mono" style="color:var(--dim);font-size:11px">@${esc(u.username)}</span></span>
+                      </label>`
+                    )
+                    .join('')
+                : '<span style="font-size:12px;color:var(--muted)">You can add members later as they join.</span>'
+            }
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" id="gCancel">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create Group</button>
+        </div>
+      </form>`
+    );
+    $('gCancel').onclick = closeModal;
+    $('grpForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const memberIds = [...$('grpForm').querySelectorAll('input[type=checkbox]:checked')].map((c) => c.value);
+      try {
+        const res = await api('/api/rooms', {
+          method: 'POST',
+          body: JSON.stringify({ isGroup: true, name: $('gName').value.trim(), memberIds }),
+        });
+        closeModal();
+        showToast('Group chat created!');
+        await loadRooms();
+        selectRoom(res.roomId);
+      } catch (err) {
+        alert(err.message);
+      }
+    };
+  };
+
+  // Rename Group Chat
+  $('renameGroupBtn').onclick = () => {
+    const room = state.rooms.find((r) => r.id === state.activeRoomId);
+    if (!room || !room.is_group) return;
+    openModal(
+      'Rename Group Chat',
+      `<form id="renameForm">
+        <div class="form-group">
+          <label class="form-label">New Group Name</label>
+          <input id="rNameInput" class="input" value="${esc(room.name)}" required />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" id="rCancel">Cancel</button>
+          <button type="submit" class="btn btn-primary">Rename</button>
+        </div>
+      </form>`
+    );
+    $('rCancel').onclick = closeModal;
+    $('renameForm').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api('/api/rooms', {
+          method: 'PUT',
+          body: JSON.stringify({ roomId: room.id, name: $('rNameInput').value.trim() }),
+        });
+        closeModal();
+        showToast('Group renamed!');
+        await loadRooms();
+      } catch (err) {
+        alert(err.message);
+      }
+    };
+  };
+
+  // Add Member to Group Chat
+  $('addMemberBtn').onclick = () => {
+    const room = state.rooms.find((r) => r.id === state.activeRoomId);
+    if (!room || !room.is_group) return;
+    const existingIds = new Set((room.members || []).map((m) => m.id));
+    const candidates = state.users.filter((u) => !existingIds.has(u.id));
+    if (!candidates.length) {
+      showToast('All registered users are already in this group!');
+      return;
+    }
+    openModal(
+      `Add Member to #${room.name}`,
+      `<div class="member-pick-list">
+        ${candidates
+          .map(
+            (u) => `<button class="btn btn-ghost" style="justify-content:space-between" data-add-uid="${esc(u.id)}">
+              <span>${esc(u.nickname)}</span>
+              <span class="mono" style="font-size:11px;color:var(--muted)">+ Add</span>
+            </button>`
+          )
+          .join('')}
+      </div>`
+    );
+    $('modalBody')
+      .querySelectorAll('[data-add-uid]')
+      .forEach((btn) => {
+        btn.onclick = async () => {
+          try {
+            await api('/api/rooms', {
+              method: 'PUT',
+              body: JSON.stringify({ roomId: room.id, addUserId: btn.dataset.addUid }),
+            });
+            closeModal();
+            showToast('Member added to group!');
+            await loadRooms();
+          } catch (err) {
+            alert(err.message);
+          }
+        };
+      });
+  };
+
+  // ==================== BOOT ====================
+  async function bootWorkspace() {
+    try {
+      const data = await api('/api/auth');
+      state.user = data.user;
+      state.users = data.users || [];
+      renderUserChip();
+      $('authView').classList.add('hidden');
+      $('appView').classList.remove('hidden');
+      switchView('projects');
+
+      clearInterval(state.chatPollTimer);
+      state.chatPollTimer = setInterval(() => {
+        if (!document.hidden && state.activeView === 'chat') {
+          loadRooms();
+          if (state.activeRoomId) loadMessages(false);
+        }
+      }, 2800);
+    } catch {
+      state.token = '';
+      localStorage.removeItem(TOKEN_KEY);
+      $('appView').classList.add('hidden');
+      $('authView').classList.remove('hidden');
+    }
+  }
+
+  if (state.token) {
+    bootWorkspace();
+  }
+})();

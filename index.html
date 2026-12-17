@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CO-LAB — Project Workspace</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- AUTH VIEW -->
+  <div id="authView" class="auth-wrap">
+    <div class="auth-card">
+      <div class="brand-mark">
+        <span class="brand-dot"></span>
+        <span class="brand-title mono">CO-LAB</span>
+      </div>
+      <p class="auth-sub">Private Project Board, Prompt Planning Vault &amp; Team Chat.</p>
+
+      <div class="auth-tabs">
+        <button id="tabLogin" class="auth-tab active" type="button">SIGN IN</button>
+        <button id="tabRegister" class="auth-tab" type="button">REGISTER</button>
+      </div>
+
+      <form id="authForm">
+        <div class="form-group">
+          <label class="form-label">Username</label>
+          <input id="authUsername" class="input" type="text" placeholder="e.g. josh_dev" autocomplete="username" required />
+        </div>
+
+        <div id="regNicknameGroup" class="form-group hidden">
+          <label class="form-label">Nickname (Visible to Others)</label>
+          <input id="authNickname" class="input" type="text" placeholder="e.g. Josh" />
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Password</label>
+          <input id="authPassword" class="input" type="password" placeholder="Min 6 characters" autocomplete="current-password" required />
+        </div>
+
+        <div id="regCodeGroup" class="form-group hidden">
+          <label class="form-label">Unique Invite Code</label>
+          <input id="authInvite" class="input mono" type="text" placeholder="CL-XXXX-XXXX" />
+        </div>
+
+        <button id="authSubmitBtn" class="btn btn-primary" style="width:100%;margin-top:6px" type="submit">
+          Sign In to CO-LAB
+        </button>
+        <div id="authError" class="error-banner hidden"></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MAIN WORKSPACE VIEW -->
+  <div id="appView" class="app-shell hidden">
+    <div id="drawerBackdrop" class="drawer-backdrop"></div>
+
+    <aside id="sidebar" class="sidebar">
+      <div class="brand-mark">
+        <span class="brand-dot"></span>
+        <span class="brand-title mono">CO-LAB</span>
+      </div>
+      <div class="mono" style="font-size:10px;color:var(--dim);letter-spacing:1px">COLLAB + LAB // v0.1</div>
+
+      <nav class="sidebar-nav">
+        <button class="nav-btn active" data-view="projects">📋 Project Board</button>
+        <button class="nav-btn" data-view="planning">📝 Planning Vault</button>
+        <button class="nav-btn" data-view="chat">💬 Team Chat</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-chip">
+          <div id="meNickname" class="user-nick">...</div>
+          <div id="meUsername" class="user-handle mono">@...</div>
+        </div>
+        <button id="editNickBtn" class="btn btn-ghost btn-sm" type="button">Change Nickname</button>
+        <button id="logoutBtn" class="btn btn-danger btn-sm" type="button">Sign Out</button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="menuToggleBtn" class="menu-toggle" type="button">☰</button>
+          <div id="viewTitle" class="view-title">Project Board</div>
+        </div>
+        <div id="topbarActions"></div>
+      </header>
+
+      <!-- VIEW 1: PROJECT BOARD -->
+      <section id="viewProjects" class="content-scroll">
+        <div class="toolbar">
+          <input id="projectSearch" class="input search-box" type="search" placeholder="Search all team projects to check for similar ideas..." />
+          <div class="filter-pills">
+            <button class="pill active" data-pfilter="all">All</button>
+            <button class="pill" data-pfilter="mine">My Projects</button>
+          </div>
+          <button id="newProjectBtn" class="btn btn-primary" type="button">+ New Project</button>
+        </div>
+
+        <div class="kanban-grid">
+          <div class="kanban-col">
+            <div class="col-head">
+              <span class="col-title" style="color:var(--amber)">Planned</span>
+              <span id="countPlanned" class="col-count">0</span>
+            </div>
+            <div id="colPlanned"></div>
+          </div>
+          <div class="kanban-col">
+            <div class="col-head">
+              <span class="col-title" style="color:var(--accent)">Work in Progress</span>
+              <span id="countWip" class="col-count">0</span>
+            </div>
+            <div id="colWip"></div>
+          </div>
+          <div class="kanban-col">
+            <div class="col-head">
+              <span class="col-title" style="color:var(--green)">Done</span>
+              <span id="countDone" class="col-count">0</span>
+            </div>
+            <div id="colDone"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: PLANNING VAULT (PROMPT COPY-PASTE) -->
+      <section id="viewPlanning" class="content-scroll hidden">
+        <div class="toolbar">
+          <input id="noteSearch" class="input search-box" type="search" placeholder="Search saved prompts, plans & snippets..." />
+          <div class="filter-pills">
+            <button class="pill active" data-nfilter="all">All Visible</button>
+            <button class="pill" data-nfilter="mine">My Notes</button>
+            <button class="pill" data-nfilter="shared">Shared</button>
+          </div>
+          <button id="newNoteBtn" class="btn btn-primary" type="button">+ New Plan / Prompt</button>
+        </div>
+        <div id="notesGrid" class="notes-grid"></div>
+      </section>
+
+      <!-- VIEW 3: TEAM CHAT (DIRECT & GROUP CHATS) -->
+      <section id="viewChat" class="chat-layout hidden" style="flex:1">
+        <div class="chat-rooms-pane">
+          <div class="chat-pane-head">
+            <button id="newGroupBtn" class="btn btn-primary btn-sm" style="flex:1" type="button">+ Group</button>
+            <button id="newDmBtn" class="btn btn-ghost btn-sm" style="flex:1" type="button">+ Direct</button>
+          </div>
+          <div id="roomList" class="room-list"></div>
+        </div>
+
+        <div class="chat-main-pane">
+          <div id="chatEmptyState" class="empty-state" style="margin:auto">
+            Select a Direct Chat or Group Chat, or create a new one.
+          </div>
+
+          <div id="chatActiveWrap" class="hidden" style="display:flex;flex-direction:column;height:100%">
+            <div class="chat-header">
+              <div style="display:flex;align-items:center;gap:10px;min-width:0">
+                <button id="mobileBackBtn" class="btn btn-ghost btn-sm mobile-back-btn" type="button">←</button>
+                <div style="min-width:0">
+                  <div id="chatRoomTitle" class="chat-room-title"></div>
+                  <div id="chatMembersSub" class="chat-members-sub"></div>
+                </div>
+              </div>
+              <div id="groupActions" class="hidden" style="display:flex;gap:6px">
+                <button id="renameGroupBtn" class="btn btn-ghost btn-sm" type="button">✎ Rename</button>
+                <button id="addMemberBtn" class="btn btn-ghost btn-sm" type="button">+ Member</button>
+              </div>
+            </div>
+
+            <div id="chatFeed" class="chat-feed"></div>
+
+            <form id="chatComposer" class="chat-composer">
+              <input id="chatInput" class="input" type="text" placeholder="Type a message..." autocomplete="off" />
+              <button class="btn btn-primary" type="submit">Send</button>
+            </form>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- REUSABLE MODAL -->
+  <div id="modalBackdrop" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="modal-head">
+        <div id="modalTitle" class="modal-title">Modal</div>
+        <button id="modalCloseBtn" class="btn btn-ghost btn-sm" type="button">✕</button>
+      </div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
