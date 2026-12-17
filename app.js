@@ -88,7 +88,7 @@
     $('tabRegister').classList.toggle('active', reg);
     $('regNicknameGroup').classList.toggle('hidden', !reg);
     $('regCodeGroup').classList.toggle('hidden', !reg);
-    $('authSubmitBtn').textContent = reg ? 'Create CO-LAB Account' : 'Sign In to CO-LAB';
+    $('authSubmitBtn').textContent = reg ? 'Create CO-LAB-PH Account' : 'Sign In to CO-LAB-PH';
     $('authError').classList.add('hidden');
   }
 
@@ -177,7 +177,7 @@
       planning: 'Planning Vault (Copy & Paste)',
       chat: 'Team Chat',
     };
-    $('viewTitle').textContent = titles[view] || 'CO-LAB';
+    $('viewTitle').textContent = titles[view] || 'CO-LAB-PH';
 
     if (view === 'projects') loadProjects();
     if (view === 'planning') loadNotes();
@@ -612,7 +612,7 @@
         </div>
         <label class="member-pick" style="margin-top:6px">
           <input id="nShared" type="checkbox" ${existing?.is_shared ? 'checked' : ''} />
-          <span>Share with all CO-LAB members (unchecked = Private to you only)</span>
+          <span>Share with all CO-LAB-PH members (unchecked = Private to you only)</span>
         </label>
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" id="nCancel">Cancel</button>
