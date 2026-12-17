@@ -1,5 +1,41 @@
 (() => {
   const TOKEN_KEY = 'colab_token_v1';
+  const THEME_KEY = 'colab_theme_v1';
+  const DEFAULT_THEME = { bg: '#080b11', border: '#232d42' };
+
+  function shiftHex(hex, amount) {
+    const clean = (hex || '').replace('#', '');
+    if (clean.length !== 6) return hex;
+    const clamp = (n) => Math.max(0, Math.min(255, n));
+    const r = clamp(parseInt(clean.slice(0, 2), 16) + amount);
+    const g = clamp(parseInt(clean.slice(2, 4), 16) + amount);
+    const b = clamp(parseInt(clean.slice(4, 6), 16) + amount);
+    return `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+  }
+
+  function loadSavedTheme() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(THEME_KEY) || '{}');
+      return {
+        bg: /^#[0-9a-fA-F]{6}$/.test(parsed.bg || '') ? parsed.bg : DEFAULT_THEME.bg,
+        border: /^#[0-9a-fA-F]{6}$/.test(parsed.border || '') ? parsed.border : DEFAULT_THEME.border,
+      };
+    } catch {
+      return { ...DEFAULT_THEME };
+    }
+  }
+
+  function applyTheme(theme) {
+    const root = document.documentElement.style;
+    root.setProperty('--bg', theme.bg);
+    root.setProperty('--surface', shiftHex(theme.bg, 8));
+    root.setProperty('--card', shiftHex(theme.bg, 15));
+    root.setProperty('--card-hover', shiftHex(theme.bg, 22));
+    root.setProperty('--border', theme.border);
+    localStorage.setItem(THEME_KEY, JSON.stringify(theme));
+  }
+
+  applyTheme(loadSavedTheme());
   const state = {
     token: localStorage.getItem(TOKEN_KEY) || '',
     user: null,
@@ -147,6 +183,81 @@
     if (view === 'planning') loadNotes();
     if (view === 'chat') loadRooms();
   }
+
+  $('themeBtn').onclick = () => {
+    const cur = loadSavedTheme();
+    const presets = [
+      { name: 'Lab Dark', bg: '#080b11', border: '#232d42' },
+      { name: 'Obsidian Red', bg: '#0a090d', border: '#e11d48' },
+      { name: 'Midnight Gold', bg: '#0c0b08', border: '#b8963e' },
+      { name: 'Emerald Ops', bg: '#06110d', border: '#10b981' },
+      { name: 'Deep Slate', bg: '#0f172a', border: '#38bdf8' },
+    ];
+    openModal(
+      'Customize Theme',
+      `<div class="form-group">
+        <label class="form-label">Background Color</label>
+        <div style="display:flex;gap:10px;align-items:center">
+          <input id="bgColorPicker" type="color" value="${cur.bg}" style="width:48px;height:38px;border:none;background:none;cursor:pointer" />
+          <input id="bgColorHex" class="input mono" value="${cur.bg}" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Border Color</label>
+        <div style="display:flex;gap:10px;align-items:center">
+          <input id="borderColorPicker" type="color" value="${cur.border}" style="width:48px;height:38px;border:none;background:none;cursor:pointer" />
+          <input id="borderColorHex" class="input mono" value="${cur.border}" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Quick Presets</label>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">
+          ${presets
+            .map(
+              (p) => `<button type="button" class="btn btn-ghost btn-sm" data-preset-bg="${p.bg}" data-preset-border="${p.border}">
+                <span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${p.bg};border:2px solid ${p.border}"></span>
+                ${p.name}
+              </button>`
+            )
+            .join('')}
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-danger btn-sm" id="resetThemeBtn">Reset Default</button>
+        <button type="button" class="btn btn-primary" id="doneThemeBtn">Done</button>
+      </div>`
+    );
+
+    const syncTheme = (bg, border) => {
+      if (/^#[0-9a-fA-F]{6}$/.test(bg) && /^#[0-9a-fA-F]{6}$/.test(border)) {
+        $('bgColorPicker').value = bg;
+        $('bgColorHex').value = bg;
+        $('borderColorPicker').value = border;
+        $('borderColorHex').value = border;
+        applyTheme({ bg, border });
+      }
+    };
+
+    $('bgColorPicker').oninput = (e) => syncTheme(e.target.value, $('borderColorPicker').value);
+    $('borderColorPicker').oninput = (e) => syncTheme($('bgColorPicker').value, e.target.value);
+    $('bgColorHex').oninput = (e) => syncTheme(e.target.value.trim(), $('borderColorHex').value.trim());
+    $('borderColorHex').oninput = (e) => syncTheme($('bgColorHex').value.trim(), e.target.value.trim());
+
+    $('modalBody')
+      .querySelectorAll('[data-preset-bg]')
+      .forEach((btn) => {
+        btn.onclick = () => syncTheme(btn.dataset.presetBg, btn.dataset.presetBorder);
+      });
+
+    $('resetThemeBtn').onclick = () => {
+      syncTheme(DEFAULT_THEME.bg, DEFAULT_THEME.border);
+      showToast('Theme reset to default');
+    };
+    $('doneThemeBtn').onclick = () => {
+      closeModal();
+      showToast('Theme saved!');
+    };
+  };
 
   $('editNickBtn').onclick = () => {
     openModal(
