@@ -34,7 +34,18 @@
 
         <div class="form-group">
           <label class="form-label">Password</label>
-          <input id="authPassword" class="input" type="password" placeholder="Password" autocomplete="current-password" required />
+          <div class="pw-wrap">
+            <input id="authPassword" class="input" type="password" placeholder="Password" autocomplete="current-password" required />
+            <button type="button" class="pw-toggle" data-toggle-pw="authPassword" aria-label="Show password">👁</button>
+          </div>
+        </div>
+
+        <div id="regConfirmGroup" class="form-group hidden">
+          <label class="form-label">Confirm Password</label>
+          <div class="pw-wrap">
+            <input id="authConfirmPassword" class="input" type="password" placeholder="Confirm Password" autocomplete="new-password" />
+            <button type="button" class="pw-toggle" data-toggle-pw="authConfirmPassword" aria-label="Show confirm password">👁</button>
+          </div>
         </div>
 
         <div id="regCodeGroup" class="form-group hidden">

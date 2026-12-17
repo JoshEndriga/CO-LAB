@@ -101,7 +101,10 @@
       <h1>CO-LAB-PH // ADMIN</h1>
       <p class="sub" style="margin-bottom:20px">Restricted access. Sign in with your Admin Key.</p>
       <form id="adminLoginForm">
-        <input id="adminKeyInput" type="password" placeholder="Admin Password" style="width:100%;margin-bottom:12px" required />
+        <div style="position:relative;margin-bottom:12px">
+          <input id="adminKeyInput" type="password" placeholder="Admin Password" style="width:100%;padding-right:42px;font-size:16px" required />
+          <button type="button" id="toggleAdminPw" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:transparent;color:#94a3b8;padding:4px 8px;font-size:14px">👁</button>
+        </div>
         <button id="adminLoginBtn" type="submit" style="width:100%">SIGN IN</button>
         <div id="loginErr" class="msg err hidden"></div>
       </form>
@@ -160,6 +163,14 @@
       document.getElementById('loginErr').classList.add('hidden');
       showPanel(false);
     }
+
+    document.getElementById('toggleAdminPw').onclick = () => {
+      const inp = document.getElementById('adminKeyInput');
+      const btn = document.getElementById('toggleAdminPw');
+      const showing = inp.type === 'text';
+      inp.type = showing ? 'password' : 'text';
+      btn.textContent = showing ? '👁' : '🙈';
+    };
 
     document.getElementById('adminLoginForm').onsubmit = async (e) => {
       e.preventDefault();

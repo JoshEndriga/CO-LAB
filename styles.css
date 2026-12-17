@@ -176,7 +176,35 @@ button {
 .app-shell {
   display: flex;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
+}
+
+.pw-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.pw-wrap .input {
+  padding-right: 42px;
+}
+.pw-toggle {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  color: var(--muted);
+}
+.pw-toggle:hover {
+  background: var(--card);
+  color: var(--text);
 }
 
 .sidebar {
@@ -564,7 +592,7 @@ button {
 .msg-body { font-size: 13px; white-space: pre-wrap; word-break: break-word; }
 
 .chat-composer {
-  padding: 12px 14px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
   background: var(--surface);
   border-top: 1px solid var(--border);
   display: flex;
@@ -654,13 +682,24 @@ button {
   z-index: 35;
 }
 @media (max-width: 900px) {
-  .kanban-grid { grid-template-columns: 1fr; }
+  .auth-wrap { padding: 14px; min-height: 100dvh; }
+  .auth-card { padding: 20px 18px; }
+  .content-scroll { padding: 12px; }
+  .topbar { padding: 0 12px; height: 54px; }
+  .toolbar { gap: 8px; }
+  .search-box { min-width: 100%; }
+  .toolbar .btn-primary { width: 100%; }
+  .kanban-grid { grid-template-columns: 1fr; gap: 12px; }
+  .notes-grid { grid-template-columns: 1fr; gap: 12px; }
+  .input, .textarea, .select { font-size: 16px; }
   .menu-toggle { display: inline-flex; }
   .sidebar {
     position: fixed;
-    left: -260px;
+    left: -270px;
     top: 0;
     bottom: 0;
+    width: 260px;
+    padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
     transition: left 0.2s ease;
   }
   .sidebar.open { left: 0; }
@@ -668,6 +707,14 @@ button {
   .chat-rooms-pane { width: 100%; }
   .chat-layout.room-selected .chat-rooms-pane { display: none; }
   .chat-layout:not(.room-selected) .chat-main-pane { display: none; }
+  .msg-bubble { max-width: 88%; }
+  .modal-backdrop { padding: 10px; align-items: flex-end; }
+  .modal-box {
+    max-width: 100%;
+    border-radius: 16px 16px 10px 10px;
+    padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+  .toast { left: 14px; right: 14px; bottom: 16px; text-align: center; }
 }
 @media (min-width: 901px) {
   .mobile-back-btn { display: none !important; }

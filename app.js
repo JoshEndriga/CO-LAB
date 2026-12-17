@@ -87,10 +87,22 @@
     $('tabLogin').classList.toggle('active', !reg);
     $('tabRegister').classList.toggle('active', reg);
     $('regNicknameGroup').classList.toggle('hidden', !reg);
+    $('regConfirmGroup').classList.toggle('hidden', !reg);
     $('regCodeGroup').classList.toggle('hidden', !reg);
+    $('authPassword').setAttribute('autocomplete', reg ? 'new-password' : 'current-password');
     $('authSubmitBtn').textContent = reg ? 'Create CO-LAB-PH Account' : 'Sign In to CO-LAB-PH';
     $('authError').classList.add('hidden');
   }
+
+  document.querySelectorAll('[data-toggle-pw]').forEach((btn) => {
+    btn.onclick = () => {
+      const target = $(btn.dataset.togglePw);
+      if (!target) return;
+      const showing = target.type === 'text';
+      target.type = showing ? 'password' : 'text';
+      btn.textContent = showing ? '👁' : '🙈';
+    };
+  });
 
   $('tabLogin').onclick = () => setAuthMode(false);
   $('tabRegister').onclick = () => setAuthMode(true);
@@ -100,8 +112,15 @@
     $('authError').classList.add('hidden');
     const username = $('authUsername').value.trim();
     const password = $('authPassword').value;
+    const confirmPassword = $('authConfirmPassword').value;
     const nickname = $('authNickname').value.trim();
     const inviteCode = $('authInvite').value.trim();
+
+    if (isRegister && password !== confirmPassword) {
+      $('authError').textContent = 'Passwords do not match.';
+      $('authError').classList.remove('hidden');
+      return;
+    }
 
     try {
       const data = await api('/api/auth', {
