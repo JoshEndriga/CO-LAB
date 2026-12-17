@@ -13,6 +13,8 @@ export default async function handler(req, res) {
 
     // GET: list all DMs and Group Chats that current user belongs to
     if (req.method === 'GET') {
+      await sql`DELETE FROM colab_messages WHERE created_at < NOW() - INTERVAL '7 days'`;
+
       const rooms = await sql`
         SELECT r.id, r.name, r.is_group, r.created_by, r.created_at,
                (

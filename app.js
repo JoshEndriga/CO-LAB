@@ -90,7 +90,7 @@
     $('regConfirmGroup').classList.toggle('hidden', !reg);
     $('regCodeGroup').classList.toggle('hidden', !reg);
     $('authPassword').setAttribute('autocomplete', reg ? 'new-password' : 'current-password');
-    $('authSubmitBtn').textContent = reg ? 'Create CO-LAB-PH Account' : 'Sign In to CO-LAB-PH';
+    $('authSubmitBtn').textContent = reg ? 'Register' : 'Login';
     $('authError').classList.add('hidden');
   }
 
@@ -192,9 +192,9 @@
     $('viewChat').classList.toggle('hidden', view !== 'chat');
 
     const titles = {
-      projects: 'Project Board',
-      planning: 'Planning Vault (Copy & Paste)',
-      chat: 'Team Chat',
+      projects: 'Projects',
+      planning: 'Notes',
+      chat: 'Chat',
     };
     $('viewTitle').textContent = titles[view] || 'CO-LAB-PH';
 
@@ -505,32 +505,32 @@
 
   function openProjectModal(existing = null) {
     openModal(
-      existing ? 'Edit Project' : 'Add New Project',
+      existing ? 'Edit Project' : 'New Project',
       `<form id="projForm">
         <div class="form-group">
-          <label class="form-label">Project Title</label>
-          <input id="pTitle" class="input" value="${esc(existing?.title || '')}" placeholder="e.g. Smart Attendance Tracker" required />
+          <label class="form-label">Title</label>
+          <input id="pTitle" class="input" value="${esc(existing?.title || '')}" placeholder="Title" required />
           <div id="simBox" class="sim-box hidden"></div>
         </div>
         <div class="form-group">
           <label class="form-label">Status</label>
           <select id="pStatus" class="select">
             <option value="planned" ${(existing?.status || 'planned') === 'planned' ? 'selected' : ''}>Planned</option>
-            <option value="wip" ${existing?.status === 'wip' ? 'selected' : ''}>Work in Progress</option>
+            <option value="wip" ${existing?.status === 'wip' ? 'selected' : ''}>In Progress</option>
             <option value="done" ${existing?.status === 'done' ? 'selected' : ''}>Done</option>
           </select>
         </div>
         <div class="form-group">
-          <label class="form-label">Tags (comma separated)</label>
-          <input id="pTags" class="input" value="${esc(existing?.tags || '')}" placeholder="web, ai, mobile, tracker" />
+          <label class="form-label">Tags</label>
+          <input id="pTags" class="input" value="${esc(existing?.tags || '')}" placeholder="Tags" />
         </div>
         <div class="form-group">
           <label class="form-label">Description</label>
-          <textarea id="pDesc" class="textarea" placeholder="What is this project about?">${esc(existing?.description || '')}</textarea>
+          <textarea id="pDesc" class="textarea" placeholder="Description">${esc(existing?.description || '')}</textarea>
         </div>
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" id="pCancel">Cancel</button>
-          <button type="submit" class="btn btn-primary">${existing ? 'Save Changes' : 'Create Project'}</button>
+          <button type="submit" class="btn btn-primary">${existing ? 'Save' : 'Create'}</button>
         </div>
       </form>`
     );
@@ -544,12 +544,12 @@
         return;
       }
       box.classList.remove('hidden');
-      box.innerHTML = `<div class="sim-title">⚠ Similar existing project(s) found — check before picking:</div>
+      box.innerHTML = `<div class="sim-title">Similar projects</div>
         ${matches
           .slice(0, 4)
           .map(
             (m) =>
-              `<div class="sim-item">• <strong>${esc(m.title)}</strong> by ${esc(m.owner_nickname)} (${m.status === 'wip' ? 'WIP' : esc(m.status)})</div>`
+              `<div class="sim-item">• <strong>${esc(m.title)}</strong> — ${esc(m.owner_nickname)} (${m.status === 'wip' ? 'In Progress' : esc(m.status)})</div>`
           )
           .join('')}`;
     };
@@ -615,7 +615,7 @@
 
     const el = $('notesGrid');
     if (!items.length) {
-      el.innerHTML = `<div class="empty-state" style="grid-column:1/-1">No saved prompts or plans yet. Click <strong>+ New Plan / Prompt</strong> to draft one!</div>`;
+      el.innerHTML = `<div class="empty-state" style="grid-column:1/-1">No notes yet.</div>`;
       return;
     }
 
@@ -626,9 +626,9 @@
           <div class="note-head">
             <div>
               <div class="note-title">${esc(n.title)}</div>
-              <div class="note-meta">by ${esc(n.owner_nickname)} • ${n.is_shared ? 'Shared with team' : 'Private (Only me)'}</div>
+              <div class="note-meta">${esc(n.owner_nickname)} • ${n.is_shared ? 'Shared' : 'Private'}</div>
             </div>
-            <button class="btn btn-primary btn-sm" data-ncopy="${esc(n.id)}">📋 Copy</button>
+            <button class="btn btn-primary btn-sm" data-ncopy="${esc(n.id)}">Copy</button>
           </div>
           <pre class="note-pre mono">${esc(n.content)}</pre>
           ${
@@ -679,23 +679,23 @@
 
   function openNoteModal(existing = null) {
     openModal(
-      existing ? 'Edit Plan / Prompt' : 'New Plan / Prompt',
+      existing ? 'Edit Note' : 'New Note',
       `<form id="noteForm">
         <div class="form-group">
           <label class="form-label">Title</label>
-          <input id="nTitle" class="input" value="${esc(existing?.title || '')}" placeholder="e.g. AI Prompt for Landing Page" required />
+          <input id="nTitle" class="input" value="${esc(existing?.title || '')}" placeholder="Title" required />
         </div>
         <div class="form-group">
-          <label class="form-label">Text / Prompt Content (Ready for 1-Click Copy)</label>
-          <textarea id="nContent" class="textarea mono" style="min-height:170px" placeholder="Write or paste your prompt, notes, or code snippet here...">${esc(existing?.content || '')}</textarea>
+          <label class="form-label">Content</label>
+          <textarea id="nContent" class="textarea mono" style="min-height:170px" placeholder="Content">${esc(existing?.content || '')}</textarea>
         </div>
         <label class="member-pick" style="margin-top:6px">
           <input id="nShared" type="checkbox" ${existing?.is_shared ? 'checked' : ''} />
-          <span>Share with all CO-LAB-PH members (unchecked = Private to you only)</span>
+          <span>Share with team</span>
         </label>
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" id="nCancel">Cancel</button>
-          <button type="submit" class="btn btn-primary">${existing ? 'Save' : 'Save to Vault'}</button>
+          <button type="submit" class="btn btn-primary">Save</button>
         </div>
       </form>`
     );
@@ -807,20 +807,37 @@
     }
   }
 
+  function formatRemainingTtl(createdAtIso, expiresAtIso) {
+    const expMs = expiresAtIso
+      ? Date.parse(expiresAtIso)
+      : Date.parse(createdAtIso) + 7 * 24 * 3600 * 1000;
+    const diffMs = expMs - Date.now();
+    if (diffMs <= 0) return 'Expired';
+    const totalMins = Math.ceil(diffMs / 60000);
+    const days = Math.floor(totalMins / (60 * 24));
+    const hours = Math.floor((totalMins % (60 * 24)) / 60);
+    const mins = totalMins % 60;
+    if (days >= 1) return `${days}d ${hours}h`;
+    if (hours >= 1) return `${hours}h ${mins}m`;
+    return `${mins}m`;
+  }
+
   function renderMessages(scrollBottom) {
     const feed = $('chatFeed');
     if (!state.messages.length) {
-      feed.innerHTML = `<div class="empty-state">Start the conversation below.</div>`;
+      feed.innerHTML = `<div class="empty-state">No messages</div>`;
       return;
     }
     feed.innerHTML = state.messages
       .map((m) => {
         const mine = m.sender_id === state.user?.id;
         const time = new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const ttl = formatRemainingTtl(m.created_at, m.expires_at);
         return `<div class="msg-bubble ${mine ? 'mine' : ''}">
           <div class="msg-meta">
             <span class="msg-sender">${esc(m.sender_nickname)}</span>
             <span class="msg-time mono">${esc(time)}</span>
+            <span class="msg-ttl mono" title="Expires 7 days after sent">${esc(ttl)}</span>
           </div>
           <div class="msg-body">${esc(m.body)}</div>
         </div>`;

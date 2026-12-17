@@ -11,7 +11,10 @@ export default async function handler(req, res) {
     const sql = getDb();
     await ensureSchema(sql);
 
-    // GET: list messages in a room (if member)
+    // Purge individual messages older than 7 days
+    await sql`DELETE FROM colab_messages WHERE created_at < NOW() - INTERVAL '7 days'`;
+
+    // GET: list active messages (< 7 days old) in a room (if member)
     if (req.method === 'GET') {
       const roomId = (req.query?.roomId || '').toString().trim();
       if (!roomId) return res.status(400).json({ error: 'Missing roomId.' });
@@ -26,10 +29,12 @@ export default async function handler(req, res) {
 
       const messages = await sql`
         SELECT m.id, m.room_id, m.sender_id, m.body, m.created_at,
+               (m.created_at + INTERVAL '7 days') AS expires_at,
                u.nickname AS sender_nickname
         FROM colab_messages m
         JOIN colab_users u ON u.id = m.sender_id
         WHERE m.room_id = ${roomId}
+          AND m.created_at >= NOW() - INTERVAL '7 days'
         ORDER BY m.created_at ASC
         LIMIT 200
       `;

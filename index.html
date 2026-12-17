@@ -3,22 +3,21 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>CO-LAB-PH — Project Workspace</title>
+  <title>CO-LAB-PH</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <!-- AUTH VIEW -->
   <div id="authView" class="auth-wrap">
     <div class="auth-card">
-      <div class="brand-mark">
+      <div class="brand-mark" style="margin-bottom:20px">
         <span class="brand-dot"></span>
         <span class="brand-title mono">CO-LAB-PH</span>
       </div>
-      <p class="auth-sub">Private Project Board, Prompt Planning Vault &amp; Team Chat.</p>
 
       <div class="auth-tabs">
-        <button id="tabLogin" class="auth-tab active" type="button">SIGN IN</button>
-        <button id="tabRegister" class="auth-tab" type="button">REGISTER</button>
+        <button id="tabLogin" class="auth-tab active" type="button">Login</button>
+        <button id="tabRegister" class="auth-tab" type="button">Register</button>
       </div>
 
       <form id="authForm">
@@ -53,8 +52,8 @@
           <input id="authInvite" class="input mono" type="text" placeholder="Invite Code" />
         </div>
 
-        <button id="authSubmitBtn" class="btn btn-primary" style="width:100%;margin-top:6px" type="submit">
-          Sign In to CO-LAB-PH
+        <button id="authSubmitBtn" class="btn btn-primary" style="width:100%;margin-top:8px" type="submit">
+          Login
         </button>
         <div id="authError" class="error-banner hidden"></div>
       </form>
@@ -70,12 +69,11 @@
         <span class="brand-dot"></span>
         <span class="brand-title mono">CO-LAB-PH</span>
       </div>
-      <div class="mono" style="font-size:10px;color:var(--dim);letter-spacing:1px">COLLAB + LAB // v0.2</div>
 
       <nav class="sidebar-nav">
-        <button class="nav-btn active" data-view="projects">📋 Project Board</button>
-        <button class="nav-btn" data-view="planning">📝 Planning Vault</button>
-        <button class="nav-btn" data-view="chat">💬 Team Chat</button>
+        <button class="nav-btn active" data-view="projects">Projects</button>
+        <button class="nav-btn" data-view="planning">Notes</button>
+        <button class="nav-btn" data-view="chat">Chat</button>
       </nav>
 
       <div class="sidebar-footer">
@@ -83,9 +81,9 @@
           <div id="meNickname" class="user-nick">...</div>
           <div id="meUsername" class="user-handle mono">@...</div>
         </div>
-        <button id="themeBtn" class="btn btn-ghost btn-sm" type="button">🎨 Customize Theme</button>
-        <button id="editAccountBtn" class="btn btn-ghost btn-sm" type="button">⚙ Edit Account</button>
-        <button id="logoutBtn" class="btn btn-danger btn-sm" type="button">Sign Out</button>
+        <button id="themeBtn" class="btn btn-ghost btn-sm" type="button">Theme</button>
+        <button id="editAccountBtn" class="btn btn-ghost btn-sm" type="button">Account</button>
+        <button id="logoutBtn" class="btn btn-danger btn-sm" type="button">Logout</button>
       </div>
     </aside>
 
@@ -93,7 +91,7 @@
       <header class="topbar">
         <div class="topbar-left">
           <button id="menuToggleBtn" class="menu-toggle" type="button">☰</button>
-          <div id="viewTitle" class="view-title">Project Board</div>
+          <div id="viewTitle" class="view-title">Projects</div>
         </div>
         <div id="topbarActions"></div>
       </header>
@@ -101,12 +99,12 @@
       <!-- VIEW 1: PROJECT BOARD -->
       <section id="viewProjects" class="content-scroll">
         <div class="toolbar">
-          <input id="projectSearch" class="input search-box" type="search" placeholder="Search all team projects to check for similar ideas..." />
+          <input id="projectSearch" class="input search-box" type="search" placeholder="Search projects..." />
           <div class="filter-pills">
             <button class="pill active" data-pfilter="all">All</button>
-            <button class="pill" data-pfilter="mine">My Projects</button>
+            <button class="pill" data-pfilter="mine">Mine</button>
           </div>
-          <button id="newProjectBtn" class="btn btn-primary" type="button">+ New Project</button>
+          <button id="newProjectBtn" class="btn btn-primary" type="button">+ Project</button>
         </div>
 
         <div class="kanban-grid">
@@ -119,7 +117,7 @@
           </div>
           <div class="kanban-col">
             <div class="col-head">
-              <span class="col-title" style="color:var(--accent)">Work in Progress</span>
+              <span class="col-title" style="color:var(--accent)">In Progress</span>
               <span id="countWip" class="col-count">0</span>
             </div>
             <div id="colWip"></div>
@@ -134,21 +132,21 @@
         </div>
       </section>
 
-      <!-- VIEW 2: PLANNING VAULT (PROMPT COPY-PASTE) -->
+      <!-- VIEW 2: NOTES (COPY & PASTE) -->
       <section id="viewPlanning" class="content-scroll hidden">
         <div class="toolbar">
-          <input id="noteSearch" class="input search-box" type="search" placeholder="Search saved prompts, plans & snippets..." />
+          <input id="noteSearch" class="input search-box" type="search" placeholder="Search notes..." />
           <div class="filter-pills">
-            <button class="pill active" data-nfilter="all">All Visible</button>
-            <button class="pill" data-nfilter="mine">My Notes</button>
+            <button class="pill active" data-nfilter="all">All</button>
+            <button class="pill" data-nfilter="mine">Mine</button>
             <button class="pill" data-nfilter="shared">Shared</button>
           </div>
-          <button id="newNoteBtn" class="btn btn-primary" type="button">+ New Plan / Prompt</button>
+          <button id="newNoteBtn" class="btn btn-primary" type="button">+ Note</button>
         </div>
         <div id="notesGrid" class="notes-grid"></div>
       </section>
 
-      <!-- VIEW 3: TEAM CHAT (DIRECT & GROUP CHATS) -->
+      <!-- VIEW 3: CHAT -->
       <section id="viewChat" class="chat-layout hidden" style="flex:1">
         <div class="chat-rooms-pane">
           <div class="chat-pane-head">
@@ -160,7 +158,7 @@
 
         <div class="chat-main-pane">
           <div id="chatEmptyState" class="empty-state" style="margin:auto">
-            Select a Direct Chat or Group Chat, or create a new one.
+            Select a chat
           </div>
 
           <div id="chatActiveWrap" class="hidden" style="display:flex;flex-direction:column;height:100%">
@@ -173,7 +171,7 @@
                 </div>
               </div>
               <div id="groupActions" class="hidden" style="display:flex;gap:6px">
-                <button id="renameGroupBtn" class="btn btn-ghost btn-sm" type="button">✎ Rename</button>
+                <button id="renameGroupBtn" class="btn btn-ghost btn-sm" type="button">Rename</button>
                 <button id="addMemberBtn" class="btn btn-ghost btn-sm" type="button">+ Member</button>
               </div>
             </div>
@@ -181,7 +179,7 @@
             <div id="chatFeed" class="chat-feed"></div>
 
             <form id="chatComposer" class="chat-composer">
-              <input id="chatInput" class="input" type="text" placeholder="Type a message..." autocomplete="off" />
+              <input id="chatInput" class="input" type="text" placeholder="Message..." autocomplete="off" />
               <button class="btn btn-primary" type="submit">Send</button>
             </form>
           </div>

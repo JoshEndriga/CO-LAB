@@ -98,14 +98,13 @@
   <!-- LOCKED ADMIN LOGIN SCREEN -->
   <div id="adminLoginView" class="login-wrap">
     <div class="login-card">
-      <h1>CO-LAB-PH // ADMIN</h1>
-      <p class="sub" style="margin-bottom:20px">Restricted access. Sign in with your Admin Key.</p>
+      <h1 style="margin-bottom:20px">CO-LAB-PH ADMIN</h1>
       <form id="adminLoginForm">
         <div style="position:relative;margin-bottom:12px">
-          <input id="adminKeyInput" type="password" placeholder="Admin Password" style="width:100%;padding-right:42px;font-size:16px" required />
+          <input id="adminKeyInput" type="password" placeholder="Password" style="width:100%;padding-right:42px;font-size:16px" required />
           <button type="button" id="toggleAdminPw" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:transparent;color:#94a3b8;padding:4px 8px;font-size:14px">👁</button>
         </div>
-        <button id="adminLoginBtn" type="submit" style="width:100%">SIGN IN</button>
+        <button id="adminLoginBtn" type="submit" style="width:100%">Login</button>
         <div id="loginErr" class="msg err hidden"></div>
       </form>
     </div>
@@ -114,29 +113,26 @@
   <!-- UNLOCKED ADMIN PANEL -->
   <div id="adminPanelView" class="wrap hidden">
     <div class="topbar">
-      <div>
-        <h1>CO-LAB-PH // INVITE ADMIN</h1>
-        <p class="sub">Generate and manage unique one-time registration codes.</p>
-      </div>
-      <button class="danger" onclick="lockAdmin()">SIGN OUT</button>
+      <h1>CO-LAB-PH ADMIN</h1>
+      <button class="danger" onclick="lockAdmin()">Logout</button>
     </div>
 
     <div class="box">
       <div class="row">
         <select id="expiry">
-          <option value="1">Expires in 1 Hour</option>
-          <option value="24" selected>Expires in 24 Hours</option>
-          <option value="168">Expires in 7 Days</option>
-          <option value="0">Never Expires</option>
+          <option value="1">1 Hour</option>
+          <option value="24" selected>24 Hours</option>
+          <option value="168">7 Days</option>
+          <option value="0">Never</option>
         </select>
-        <button onclick="generateCode(1)">+ GENERATE 1 CODE</button>
-        <button class="sec" onclick="loadInvites()">REFRESH</button>
+        <button onclick="generateCode(1)">+ Invite</button>
+        <button class="sec" onclick="loadInvites()">Refresh</button>
       </div>
       <div id="msg" class="msg"></div>
     </div>
 
     <div class="box">
-      <div style="font-size:11px;color:#06b6d4;font-weight:800;letter-spacing:1.5px;">UNIQUE INVITE CODES</div>
+      <div style="font-size:11px;color:#06b6d4;font-weight:800;letter-spacing:1.5px;">INVITES</div>
       <div id="list" class="list"></div>
     </div>
   </div>
