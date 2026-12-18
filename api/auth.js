@@ -102,6 +102,22 @@ export default async function handler(req, res) {
       return res.status(200).json({ user, token });
     }
 
+    // DELETE: permanently delete own account (requires current password)
+    if (req.method === 'DELETE') {
+      const session = verifyToken(req.headers.authorization);
+      if (!session?.uid) return res.status(401).json({ error: 'Unauthorized' });
+
+      const password = (req.body?.password || '').toString();
+      const rows = await sql`SELECT id, password_hash FROM colab_users WHERE id = ${session.uid}`;
+      if (rows.length === 0) return res.status(404).json({ error: 'User not found.' });
+      if (!password || !verifyPassword(password, rows[0].password_hash)) {
+        return res.status(403).json({ error: 'Password is incorrect.' });
+      }
+
+      await sql`DELETE FROM colab_users WHERE id = ${session.uid}`;
+      return res.status(200).json({ deleted: session.uid });
+    }
+
     // POST: login or register
     if (req.method === 'POST') {
       const action = (req.query?.action || req.body?.action || 'login').toString().toLowerCase();

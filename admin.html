@@ -11,11 +11,11 @@
       background: #080b11;
       color: #f1f5f9;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      padding: clamp(20px, 4vw, 48px);
+      padding: clamp(16px, 4vw, 44px);
     }
     .hidden { display: none !important; }
     .login-wrap {
-      min-height: calc(100vh - 96px);
+      min-height: calc(100vh - 88px);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -29,7 +29,7 @@
       padding: 28px;
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
     }
-    .wrap { max-width: 820px; margin: 0 auto; }
+    .wrap { max-width: 860px; margin: 0 auto; }
     .topbar {
       display: flex;
       justify-content: space-between;
@@ -39,13 +39,19 @@
       flex-wrap: wrap;
     }
     h1 { color: #06b6d4; font-size: 20px; letter-spacing: 2px; }
-    .sub { color: #94a3b8; font-size: 12px; margin-top: 4px; }
     .box {
       background: #0f141e;
       border: 1px solid #232d42;
       border-radius: 14px;
-      padding: 20px;
+      padding: 18px;
       margin-bottom: 18px;
+    }
+    .section-title {
+      font-size: 11px;
+      color: #06b6d4;
+      font-weight: 800;
+      letter-spacing: 1.5px;
+      margin-bottom: 12px;
     }
     .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
     input, select {
@@ -55,7 +61,7 @@
       padding: 11px 13px;
       border-radius: 9px;
       font-family: inherit;
-      font-size: 13px;
+      font-size: 14px;
       outline: none;
     }
     input:focus, select:focus { border-color: #06b6d4; }
@@ -63,7 +69,7 @@
       background: #06b6d4;
       color: #041016;
       border: none;
-      padding: 11px 16px;
+      padding: 10px 15px;
       border-radius: 9px;
       font-family: inherit;
       font-weight: 900;
@@ -71,10 +77,12 @@
       cursor: pointer;
     }
     button.sec { background: transparent; color: #06b6d4; border: 1px solid rgba(6,182,212,0.5); }
+    button.warn { background: transparent; color: #f59e0b; border: 1px solid rgba(245,158,11,0.5); }
     button.danger { background: transparent; color: #f43f5e; border: 1px solid rgba(244,63,94,0.45); }
+    button.sm { padding: 6px 10px; font-size: 10px; }
     .msg { margin-top: 12px; font-size: 12px; color: #10b981; }
     .msg.err { color: #f43f5e; }
-    .list { display: grid; gap: 8px; margin-top: 12px; }
+    .list { display: grid; gap: 8px; }
     .item {
       display: flex;
       justify-content: space-between;
@@ -86,7 +94,7 @@
       gap: 10px;
       flex-wrap: wrap;
     }
-    .code { font-size: 15px; font-weight: 900; letter-spacing: 1.5px; }
+    .code { font-size: 14px; font-weight: 900; letter-spacing: 1px; }
     .meta { font-size: 10px; color: #64748b; margin-top: 3px; }
     .tag { font-size: 10px; padding: 4px 8px; border-radius: 999px; font-weight: 800; }
     .tag.open { background: rgba(16,185,129,0.16); color: #10b981; }
@@ -114,10 +122,14 @@
   <div id="adminPanelView" class="wrap hidden">
     <div class="topbar">
       <h1>CO-LAB-PH ADMIN</h1>
-      <button class="danger" onclick="lockAdmin()">Logout</button>
+      <div class="row">
+        <button class="sec sm" onclick="loadAll()">Refresh</button>
+        <button class="danger sm" onclick="lockAdmin()">Logout</button>
+      </div>
     </div>
 
     <div class="box">
+      <div class="section-title">GENERATE INVITE</div>
       <div class="row">
         <select id="expiry">
           <option value="1">1 Hour</option>
@@ -126,20 +138,28 @@
           <option value="0">Never</option>
         </select>
         <button onclick="generateCode(1)">+ Invite</button>
-        <button class="sec" onclick="loadInvites()">Refresh</button>
       </div>
       <div id="msg" class="msg"></div>
     </div>
 
     <div class="box">
-      <div style="font-size:11px;color:#06b6d4;font-weight:800;letter-spacing:1.5px;">INVITES</div>
-      <div id="list" class="list"></div>
+      <div class="section-title">ACCOUNTS (<span id="userCount">0</span>)</div>
+      <div id="userList" class="list"></div>
+    </div>
+
+    <div class="box">
+      <div class="section-title">INVITE CODES (<span id="inviteCount">0</span>)</div>
+      <div id="inviteList" class="list"></div>
     </div>
   </div>
 
   <script>
     const SESSION_KEY = 'colab_admin_key_v1';
     let adminKey = sessionStorage.getItem(SESSION_KEY) || '';
+
+    function esc(s = '') {
+      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
 
     function setMsg(text, isErr = false) {
       const el = document.getElementById('msg');
@@ -178,28 +198,31 @@
         const res = await fetch('/api/admin', { headers: { 'x-admin-key': key } });
         const data = await res.json();
         if (!res.ok) {
-          errEl.textContent = data.error || 'Invalid admin password.';
+          errEl.textContent = data.error || 'Invalid password.';
           errEl.classList.remove('hidden');
           return;
         }
         adminKey = key;
         sessionStorage.setItem(SESSION_KEY, key);
         showPanel(true);
-        renderList(data.invites || []);
-        setMsg('Signed in. Loaded ' + (data.invites || []).length + ' invite codes.');
+        renderAll(data);
       } catch (err) {
-        errEl.textContent = 'Connection error: ' + err.message;
+        errEl.textContent = err.message;
         errEl.classList.remove('hidden');
       }
     };
 
-    async function loadInvites() {
+    async function loadAll() {
       const res = await fetch('/api/admin', { headers: { 'x-admin-key': adminKey } });
       const data = await res.json();
       if (res.status === 401) return lockAdmin();
       if (!res.ok) return setMsg(data.error || 'Failed to load.', true);
-      renderList(data.invites || []);
-      setMsg('Loaded ' + (data.invites || []).length + ' invite codes.');
+      renderAll(data);
+    }
+
+    function renderAll(data) {
+      renderUsers(data.users || []);
+      renderInvites(data.invites || []);
     }
 
     async function generateCode(count) {
@@ -217,25 +240,74 @@
         navigator.clipboard?.writeText(code).catch(() => {});
         setMsg('Generated & copied: ' + code);
       }
-      await loadInvites();
+      await loadAll();
     }
 
-    async function revokeCode(code) {
+    async function removeCode(code) {
+      if (!confirm('Remove invite code "' + code + '"?')) return;
       const res = await fetch('/api/admin?code=' + encodeURIComponent(code), {
         method: 'DELETE',
         headers: { 'x-admin-key': adminKey }
       });
       const data = await res.json();
       if (res.status === 401) return lockAdmin();
-      if (!res.ok) return setMsg(data.error || 'Failed to revoke.', true);
-      setMsg('Revoked: ' + code);
-      await loadInvites();
+      if (!res.ok) return setMsg(data.error || 'Failed to remove code.', true);
+      setMsg('Removed code: ' + code);
+      await loadAll();
     }
 
-    function renderList(invites) {
-      const el = document.getElementById('list');
+    async function resetUserPassword(userId, username) {
+      if (!confirm('Reset password for @' + username + ' to "123456"?')) return;
+      const res = await fetch('/api/admin', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey },
+        body: JSON.stringify({ action: 'resetPassword', userId })
+      });
+      const data = await res.json();
+      if (res.status === 401) return lockAdmin();
+      if (!res.ok) return setMsg(data.error || 'Failed to reset password.', true);
+      setMsg('Password for @' + username + ' reset to 123456.');
+    }
+
+    async function removeAccount(userId, username) {
+      if (!confirm('Permanently remove account @' + username + ' and all their projects, notes & messages?')) return;
+      const res = await fetch('/api/admin?userId=' + encodeURIComponent(userId), {
+        method: 'DELETE',
+        headers: { 'x-admin-key': adminKey }
+      });
+      const data = await res.json();
+      if (res.status === 401) return lockAdmin();
+      if (!res.ok) return setMsg(data.error || 'Failed to remove account.', true);
+      setMsg('Removed account @' + username + '.');
+      await loadAll();
+    }
+
+    function renderUsers(users) {
+      document.getElementById('userCount').textContent = users.length;
+      const el = document.getElementById('userList');
+      if (!users.length) {
+        el.innerHTML = '<div style="color:#64748b;font-size:12px;">No registered accounts.</div>';
+        return;
+      }
+      el.innerHTML = users.map(u => `
+        <div class="item">
+          <div>
+            <div class="code">${esc(u.nickname)} <span style="color:#64748b;font-weight:500">@${esc(u.username)}</span></div>
+            <div class="meta">Joined: ${new Date(u.created_at).toLocaleString()}</div>
+          </div>
+          <div class="row">
+            <button class="warn sm" onclick="resetUserPassword('${esc(u.id)}','${esc(u.username)}')">Reset PW (123456)</button>
+            <button class="danger sm" onclick="removeAccount('${esc(u.id)}','${esc(u.username)}')">Remove</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderInvites(invites) {
+      document.getElementById('inviteCount').textContent = invites.length;
+      const el = document.getElementById('inviteList');
       if (!invites.length) {
-        el.innerHTML = '<div style="color:#64748b;font-size:12px;">No invite codes yet.</div>';
+        el.innerHTML = '<div style="color:#64748b;font-size:12px;">No invite codes.</div>';
         return;
       }
       const now = Date.now();
@@ -245,17 +317,17 @@
         const expired = !used && (!!inv.is_expired || (expMs && expMs < now));
         const tagClass = used ? 'used' : (expired ? 'exp' : 'open');
         const tagLabel = used
-          ? ('CLAIMED BY ' + (inv.claimed_nickname || inv.claimed_username || 'USER'))
+          ? ('CLAIMED: ' + (inv.claimed_nickname || inv.claimed_username || 'USER'))
           : (expired ? 'EXPIRED' : 'AVAILABLE');
         return `<div class="item">
           <div>
-            <div class="code">${inv.code}</div>
+            <div class="code">${esc(inv.code)}</div>
             <div class="meta">${expMs ? ('Expires: ' + new Date(expMs).toLocaleString()) : 'No expiration'}</div>
           </div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <span class="tag ${tagClass}">${tagLabel}</span>
-            ${!used && !expired ? `<button class="sec" style="padding:6px 10px;font-size:10px" onclick="navigator.clipboard.writeText('${inv.code}');setMsg('Copied ${inv.code}')">COPY</button>` : ''}
-            ${!used ? `<button class="danger" style="padding:6px 10px;font-size:10px" onclick="revokeCode('${inv.code}')">REVOKE</button>` : ''}
+          <div class="row">
+            <span class="tag ${tagClass}">${esc(tagLabel)}</span>
+            ${!used && !expired ? `<button class="sec sm" onclick="navigator.clipboard.writeText('${esc(inv.code)}');setMsg('Copied ${esc(inv.code)}')">Copy</button>` : ''}
+            <button class="danger sm" onclick="removeCode('${esc(inv.code)}')">Remove</button>
           </div>
         </div>`;
       }).join('');
@@ -266,7 +338,7 @@
         .then(r => r.ok ? r.json() : Promise.reject())
         .then(data => {
           showPanel(true);
-          renderList(data.invites || []);
+          renderAll(data);
         })
         .catch(() => lockAdmin());
     }

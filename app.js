@@ -41,6 +41,7 @@
     user: null,
     users: [],
     projects: [],
+    tags: [],
     notes: [],
     rooms: [],
     activeView: 'projects',
@@ -317,9 +318,26 @@
         <div id="accErr" class="error-banner hidden"></div>
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" id="cancelAcc">Cancel</button>
-          <button type="submit" class="btn btn-primary">Save Changes</button>
+          <button type="submit" class="btn btn-primary">Save</button>
         </div>
-      </form>`
+      </form>
+      <div style="border-top:1px solid var(--border);margin-top:18px;padding-top:14px">
+        <div class="form-label" style="color:var(--rose);margin-bottom:8px">Danger Zone</div>
+        <button type="button" class="btn btn-danger btn-sm" id="startDeleteAccBtn" style="width:100%">Delete Account</button>
+        <form id="delAccForm" class="hidden" style="margin-top:10px">
+          <div class="form-group">
+            <label class="form-label">Confirm Password to Delete</label>
+            <div class="pw-wrap">
+              <input id="delAccPw" class="input" type="password" placeholder="Password" required />
+              <button type="button" class="pw-toggle" data-modal-pw="delAccPw">👁</button>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;justify-content:flex-end">
+            <button type="button" class="btn btn-ghost btn-sm" id="cancelDelAcc">Cancel</button>
+            <button type="submit" class="btn btn-danger btn-sm">Confirm Delete</button>
+          </div>
+        </form>
+      </div>`
     );
 
     $('modalBody')
@@ -335,6 +353,31 @@
       });
 
     $('cancelAcc').onclick = closeModal;
+    $('startDeleteAccBtn').onclick = () => {
+      $('delAccForm').classList.remove('hidden');
+      $('startDeleteAccBtn').classList.add('hidden');
+    };
+    $('cancelDelAcc').onclick = () => {
+      $('delAccForm').classList.add('hidden');
+      $('startDeleteAccBtn').classList.remove('hidden');
+    };
+    $('delAccForm').onsubmit = async (e) => {
+      e.preventDefault();
+      $('accErr').classList.add('hidden');
+      if (!confirm('Permanently delete your account and all your projects, notes & messages?')) return;
+      try {
+        await api('/api/auth', {
+          method: 'DELETE',
+          body: JSON.stringify({ password: $('delAccPw').value }),
+        });
+        closeModal();
+        $('logoutBtn').click();
+        showToast('Account deleted');
+      } catch (err) {
+        $('accErr').textContent = err.message;
+        $('accErr').classList.remove('hidden');
+      }
+    };
     $('accountForm').onsubmit = async (e) => {
       e.preventDefault();
       $('accErr').classList.add('hidden');
@@ -376,16 +419,112 @@
     $('meUsername').textContent = `@${state.user?.username || ''}`;
   }
 
-  // ==================== PROJECT BOARD ====================
+  // ==================== PROJECT BOARD & GLOBAL TAGS ====================
+  async function loadTags() {
+    try {
+      const data = await api('/api/tags');
+      state.tags = data.tags || [];
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
   async function loadProjects() {
     try {
-      const data = await api('/api/projects');
-      state.projects = data.projects || [];
+      const [pData] = await Promise.all([api('/api/projects'), loadTags()]);
+      state.projects = pData.projects || [];
       renderProjects();
     } catch (err) {
       console.error(err);
     }
   }
+
+  function openManageTagsModal() {
+    const renderTagList = () => {
+      const listEl = $('tagManageList');
+      if (!listEl) return;
+      if (!state.tags.length) {
+        listEl.innerHTML = `<div class="empty-state" style="padding:14px">No global tags yet.</div>`;
+        return;
+      }
+      listEl.innerHTML = state.tags
+        .map(
+          (t) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:8px;margin-bottom:6px">
+            <span style="font-size:13px;font-weight:700">${esc(t.name)}</span>
+            <div style="display:flex;gap:6px">
+              <button type="button" class="btn btn-ghost btn-sm" data-tedit="${esc(t.id)}">Edit</button>
+              <button type="button" class="btn btn-danger btn-sm" data-tdel="${esc(t.id)}">Remove</button>
+            </div>
+          </div>`
+        )
+        .join('');
+
+      listEl.querySelectorAll('[data-tedit]').forEach((btn) => {
+        btn.onclick = async () => {
+          const cur = state.tags.find((x) => x.id === btn.dataset.tedit);
+          if (!cur) return;
+          const nextName = prompt('Rename tag:', cur.name);
+          if (nextName === null) return;
+          const clean = nextName.trim();
+          if (!clean || clean === cur.name) return;
+          try {
+            await api('/api/tags', { method: 'PUT', body: JSON.stringify({ id: cur.id, name: clean }) });
+            await loadTags();
+            renderTagList();
+            showToast('Tag updated');
+          } catch (err) {
+            alert(err.message);
+          }
+        };
+      });
+
+      listEl.querySelectorAll('[data-tdel]').forEach((btn) => {
+        btn.onclick = async () => {
+          const cur = state.tags.find((x) => x.id === btn.dataset.tdel);
+          if (!cur) return;
+          if (!confirm(`Remove global tag "${cur.name}"?`)) return;
+          try {
+            await api(`/api/tags?id=${encodeURIComponent(cur.id)}`, { method: 'DELETE' });
+            await loadTags();
+            renderTagList();
+            showToast('Tag removed');
+          } catch (err) {
+            alert(err.message);
+          }
+        };
+      });
+    };
+
+    openModal(
+      'Global Tags',
+      `<form id="addTagForm" style="display:flex;gap:8px;margin-bottom:14px">
+        <input id="newTagInput" class="input" placeholder="New tag name" required />
+        <button type="submit" class="btn btn-primary">Add</button>
+      </form>
+      <div id="tagManageList" style="max-height:280px;overflow-y:auto"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="closeTagsBtn">Done</button>
+      </div>`
+    );
+
+    renderTagList();
+    $('closeTagsBtn').onclick = closeModal;
+    $('addTagForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const name = $('newTagInput').value.trim();
+      if (!name) return;
+      try {
+        await api('/api/tags', { method: 'POST', body: JSON.stringify({ name }) });
+        $('newTagInput').value = '';
+        await loadTags();
+        renderTagList();
+        showToast('Tag added');
+      } catch (err) {
+        alert(err.message);
+      }
+    };
+  }
+  $('manageTagsBtn').onclick = openManageTagsModal;
 
   $('projectSearch').oninput = (e) => {
     state.projectSearch = e.target.value.trim().toLowerCase();
@@ -490,20 +629,83 @@
     renderCol('colDone', groups.done);
   }
 
-  function findSimilarProjects(inputText, excludeId = null) {
-    const words = inputText
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter((w) => w.length >= 3);
-    if (!words.length) return [];
-    return state.projects.filter((p) => {
-      if (excludeId && p.id === excludeId) return false;
-      const hay = `${p.title} ${p.tags} ${p.description}`.toLowerCase();
-      return words.some((w) => hay.includes(w));
-    });
+  // Stop words ignored when comparing project similarity so generic terms don't cause false matches
+  const SIM_STOP_WORDS = new Set([
+    'the', 'and', 'for', 'with', 'from', 'that', 'this', 'your', 'our', 'into', 'over',
+    'app', 'apps', 'web', 'website', 'site', 'system', 'project', 'tool', 'tools',
+    'platform', 'portal', 'hub', 'smart', 'online', 'digital', 'mobile', 'desktop',
+    'management', 'manager', 'tracker', 'tracking', 'helper', 'assistant', 'based',
+    'using', 'simple', 'modern', 'new', 'pro', 'lite', 'auto', 'automated', 'service',
+  ]);
+
+  function tokenizeMeaningful(text) {
+    return new Set(
+      (text || '')
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((w) => w.length >= 3 && !SIM_STOP_WORDS.has(w))
+    );
+  }
+
+  function parseTagSet(tagStr) {
+    return new Set(
+      (tagStr || '')
+        .split(',')
+        .map((t) => t.trim().toLowerCase())
+        .filter(Boolean)
+    );
+  }
+
+  function findSimilarProjects(titleText, tagList, excludeId = null) {
+    const cleanTitle = (titleText || '').trim().toLowerCase();
+    const qTokens = tokenizeMeaningful(titleText);
+    const qTags = new Set((tagList || []).map((t) => t.trim().toLowerCase()).filter(Boolean));
+    if (!qTokens.size && cleanTitle.length < 4) return [];
+
+    const scored = [];
+    for (const p of state.projects) {
+      if (excludeId && p.id === excludeId) continue;
+
+      const pTitleLower = (p.title || '').trim().toLowerCase();
+      // Exact title match
+      if (cleanTitle.length >= 3 && pTitleLower === cleanTitle) {
+        scored.push({ project: p, score: 100, shared: [p.title] });
+        continue;
+      }
+
+      const pTokens = tokenizeMeaningful(p.title);
+      const sharedTitle = [...qTokens].filter((w) => pTokens.has(w));
+      if (!sharedTitle.length) continue;
+
+      const pTags = parseTagSet(p.tags);
+      const sharedTags = [...qTags].filter((t) => pTags.has(t));
+
+      // Dice similarity on meaningful title tokens
+      const titleSim = (2 * sharedTitle.length) / (qTokens.size + pTokens.size);
+      const hasStrongSingleWord = sharedTitle.some((w) => w.length >= 5) && sharedTags.length >= 1;
+      const isStrongMatch = sharedTitle.length >= 2 || titleSim >= 0.45 || hasStrongSingleWord;
+
+      if (isStrongMatch) {
+        const pct = Math.min(99, Math.round(titleSim * 80 + Math.min(20, sharedTags.length * 10)));
+        scored.push({
+          project: p,
+          score: pct,
+          shared: [...sharedTitle, ...sharedTags.map((t) => `#${t}`)],
+        });
+      }
+    }
+
+    return scored.sort((a, b) => b.score - a.score);
   }
 
   function openProjectModal(existing = null) {
+    const selectedTags = new Set(
+      (existing?.tags || '')
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean)
+    );
+
     openModal(
       existing ? 'Edit Project' : 'New Project',
       `<form id="projForm">
@@ -521,8 +723,11 @@
           </select>
         </div>
         <div class="form-group">
-          <label class="form-label">Tags</label>
-          <input id="pTags" class="input" value="${esc(existing?.tags || '')}" placeholder="Tags" />
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
+            <label class="form-label" style="margin:0">Tags</label>
+            <button type="button" class="btn btn-ghost btn-sm" id="quickAddTagBtn" style="padding:3px 8px;font-size:11px">+ New Tag</button>
+          </div>
+          <div id="pTagPicker" class="tag-picker"></div>
         </div>
         <div class="form-group">
           <label class="form-label">Description</label>
@@ -536,8 +741,7 @@
     );
 
     const checkSim = () => {
-      const q = `${$('pTitle').value} ${$('pTags').value}`.trim();
-      const matches = findSimilarProjects(q, existing?.id);
+      const matches = findSimilarProjects($('pTitle').value, [...selectedTags], existing?.id);
       const box = $('simBox');
       if (!matches.length) {
         box.classList.add('hidden');
@@ -549,13 +753,52 @@
           .slice(0, 4)
           .map(
             (m) =>
-              `<div class="sim-item">• <strong>${esc(m.title)}</strong> — ${esc(m.owner_nickname)} (${m.status === 'wip' ? 'In Progress' : esc(m.status)})</div>`
+              `<div class="sim-item">• <strong>${esc(m.project.title)}</strong> — ${esc(m.project.owner_nickname)} (${m.score}% • ${esc(m.shared.join(', '))})</div>`
           )
           .join('')}`;
     };
 
+    const renderPicker = () => {
+      const picker = $('pTagPicker');
+      const allNames = [...new Set([...state.tags.map((t) => t.name), ...selectedTags])];
+      if (!allNames.length) {
+        picker.innerHTML = `<span style="font-size:12px;color:var(--dim)">No tags yet — click + New Tag</span>`;
+        return;
+      }
+      picker.innerHTML = allNames
+        .map(
+          (name) => `<button type="button" class="tag-chip ${selectedTags.has(name) ? 'selected' : ''}" data-pick-tag="${esc(name)}">${esc(name)}</button>`
+        )
+        .join('');
+      picker.querySelectorAll('[data-pick-tag]').forEach((btn) => {
+        btn.onclick = () => {
+          const n = btn.dataset.pickTag;
+          if (selectedTags.has(n)) selectedTags.delete(n);
+          else selectedTags.add(n);
+          renderPicker();
+          checkSim();
+        };
+      });
+    };
+
+    renderPicker();
+
+    $('quickAddTagBtn').onclick = async () => {
+      const name = prompt('New global tag name:');
+      if (!name || !name.trim()) return;
+      try {
+        await api('/api/tags', { method: 'POST', body: JSON.stringify({ name: name.trim() }) });
+        await loadTags();
+        selectedTags.add(name.trim());
+        renderPicker();
+        checkSim();
+        showToast('Tag added');
+      } catch (err) {
+        alert(err.message);
+      }
+    };
+
     $('pTitle').oninput = checkSim;
-    $('pTags').oninput = checkSim;
     $('pCancel').onclick = closeModal;
 
     $('projForm').onsubmit = async (e) => {
@@ -567,12 +810,12 @@
             id: existing?.id,
             title: $('pTitle').value.trim(),
             status: $('pStatus').value,
-            tags: $('pTags').value.trim(),
+            tags: [...selectedTags].join(', '),
             description: $('pDesc').value.trim(),
           }),
         });
         closeModal();
-        showToast(existing ? 'Project updated!' : 'Project added to board!');
+        showToast(existing ? 'Project updated!' : 'Project added!');
         loadProjects();
       } catch (err) {
         alert(err.message);

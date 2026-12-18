@@ -1,4 +1,4 @@
-import { getDb, ensureSchema, generateInviteCode, setCors } from './_db.js';
+import { getDb, ensureSchema, generateInviteCode, hashPassword, setCors } from './_db.js';
 
 export default async function handler(req, res) {
   setCors(res);
@@ -30,7 +30,12 @@ export default async function handler(req, res) {
         ORDER BY i.created_at DESC
         LIMIT 100
       `;
-      return res.status(200).json({ invites });
+      const users = await sql`
+        SELECT id, username, nickname, created_at
+        FROM colab_users
+        ORDER BY created_at DESC
+      `;
+      return res.status(200).json({ invites, users });
     }
 
     if (req.method === 'POST') {
@@ -60,18 +65,48 @@ export default async function handler(req, res) {
       return res.status(201).json({ created });
     }
 
+    // PUT: reset a user's password to "123456"
+    if (req.method === 'PUT') {
+      const action = (req.body?.action || '').toString();
+      const userId = (req.body?.userId || '').toString().trim();
+      if (action === 'resetPassword' && userId) {
+        const pwHash = hashPassword('123456');
+        const updated = await sql`
+          UPDATE colab_users
+          SET password_hash = ${pwHash}
+          WHERE id = ${userId}
+          RETURNING id, username, nickname
+        `;
+        if (updated.length === 0) return res.status(404).json({ error: 'User not found.' });
+        return res.status(200).json({ reset: updated[0] });
+      }
+      return res.status(400).json({ error: 'Invalid admin update action.' });
+    }
+
+    // DELETE: remove an invite code OR remove a user account
     if (req.method === 'DELETE') {
+      const targetUserId = (req.query?.userId || req.body?.userId || '').toString().trim();
+      if (targetUserId) {
+        const deleted = await sql`
+          DELETE FROM colab_users
+          WHERE id = ${targetUserId}
+          RETURNING id, username
+        `;
+        if (deleted.length === 0) return res.status(404).json({ error: 'User not found.' });
+        return res.status(200).json({ removedUser: deleted[0] });
+      }
+
       const targetCode = (req.body?.code || req.query?.code || '').toString().trim().toUpperCase();
-      if (!targetCode) return res.status(400).json({ error: 'Missing code to revoke.' });
+      if (!targetCode) return res.status(400).json({ error: 'Missing code or userId.' });
       const deleted = await sql`
         DELETE FROM colab_invites
-        WHERE code = ${targetCode} AND used_by IS NULL
+        WHERE code = ${targetCode}
         RETURNING code
       `;
       if (deleted.length === 0) {
-        return res.status(404).json({ error: 'Code not found or already claimed.' });
+        return res.status(404).json({ error: 'Code not found.' });
       }
-      return res.status(200).json({ revoked: targetCode });
+      return res.status(200).json({ removedCode: targetCode });
     }
 
     return res.status(405).json({ error: 'Method not allowed' });
