@@ -35,7 +35,27 @@ export default async function handler(req, res) {
         FROM colab_users
         ORDER BY created_at DESC
       `;
-      return res.status(200).json({ invites, users });
+      const sizeRows = await sql`SELECT pg_database_size(current_database())::bigint AS bytes`;
+      const countRows = await sql`
+        SELECT
+          (SELECT COUNT(*)::int FROM colab_users) AS users,
+          (SELECT COUNT(*)::int FROM colab_projects) AS projects,
+          (SELECT COUNT(*)::int FROM colab_notes) AS notes,
+          (SELECT COUNT(*)::int FROM colab_messages) AS messages,
+          (SELECT COUNT(*)::int FROM colab_rooms) AS rooms,
+          (SELECT COUNT(*)::int FROM colab_tags) AS tags
+      `;
+      const usedBytes = Number(sizeRows[0]?.bytes || 0);
+      const limitBytes = 512 * 1024 * 1024; // 512 MB Neon free tier
+      return res.status(200).json({
+        invites,
+        users,
+        storage: {
+          usedBytes,
+          limitBytes,
+          counts: countRows[0] || {},
+        },
+      });
     }
 
     if (req.method === 'POST') {

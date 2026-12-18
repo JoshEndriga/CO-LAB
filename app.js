@@ -81,10 +81,38 @@
     return data;
   }
 
+  const EYE_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const EYE_OFF_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-6.5 0-10-7-10-7a21.77 21.77 0 0 1 5.06-5.94"/><path d="M9.9 4.24A10.94 10.94 0 0 1 12 5c6.5 0 10 7 10 7a21.8 21.8 0 0 1-3.17 4.35"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+
+  function bindPasswordToggle(btn, inputEl) {
+    if (!btn || !inputEl) return;
+    btn.innerHTML = inputEl.type === 'text' ? EYE_OFF_SVG : EYE_SVG;
+    btn.onclick = () => {
+      const showing = inputEl.type === 'text';
+      inputEl.type = showing ? 'password' : 'text';
+      btn.innerHTML = showing ? EYE_SVG : EYE_OFF_SVG;
+    };
+  }
+
+  function clearAuthFields() {
+    ['authUsername', 'authNickname', 'authPassword', 'authConfirmPassword', 'authInvite'].forEach((id) => {
+      const el = $(id);
+      if (el) el.value = '';
+    });
+    ['authPassword', 'authConfirmPassword'].forEach((id) => {
+      const el = $(id);
+      if (el) el.type = 'password';
+    });
+    document.querySelectorAll('[data-toggle-pw]').forEach((btn) => {
+      btn.innerHTML = EYE_SVG;
+    });
+  }
+
   // ==================== AUTH ====================
   let isRegister = false;
   function setAuthMode(reg) {
     isRegister = reg;
+    clearAuthFields();
     $('tabLogin').classList.toggle('active', !reg);
     $('tabRegister').classList.toggle('active', reg);
     $('regNicknameGroup').classList.toggle('hidden', !reg);
@@ -96,13 +124,7 @@
   }
 
   document.querySelectorAll('[data-toggle-pw]').forEach((btn) => {
-    btn.onclick = () => {
-      const target = $(btn.dataset.togglePw);
-      if (!target) return;
-      const showing = target.type === 'text';
-      target.type = showing ? 'password' : 'text';
-      btn.textContent = showing ? '👁' : '🙈';
-    };
+    bindPasswordToggle(btn, $(btn.dataset.togglePw));
   });
 
   $('tabLogin').onclick = () => setAuthMode(false);
@@ -118,6 +140,8 @@
     const inviteCode = $('authInvite').value.trim();
 
     if (isRegister && password !== confirmPassword) {
+      $('authPassword').value = '';
+      $('authConfirmPassword').value = '';
       $('authError').textContent = 'Passwords do not match.';
       $('authError').classList.remove('hidden');
       return;
@@ -136,8 +160,12 @@
       });
       state.token = data.token;
       localStorage.setItem(TOKEN_KEY, data.token);
+      clearAuthFields();
       await bootWorkspace();
     } catch (err) {
+      // On failed login/register, keep username/nickname and clear password fields
+      $('authPassword').value = '';
+      $('authConfirmPassword').value = '';
       $('authError').textContent = err.message;
       $('authError').classList.remove('hidden');
     }
@@ -147,6 +175,13 @@
     clearInterval(state.chatPollTimer);
     state.token = '';
     state.user = null;
+    state.activeRoomId = null;
+    state.projectSearch = '';
+    state.noteSearch = '';
+    $('projectSearch').value = '';
+    $('noteSearch').value = '';
+    $('chatInput').value = '';
+    clearAuthFields();
     localStorage.removeItem(TOKEN_KEY);
     $('appView').classList.add('hidden');
     $('authView').classList.remove('hidden');
@@ -297,21 +332,21 @@
             <label class="form-label">Current Password</label>
             <div class="pw-wrap">
               <input id="accCurPw" class="input" type="password" placeholder="Current Password" />
-              <button type="button" class="pw-toggle" data-modal-pw="accCurPw">👁</button>
+              <button type="button" class="pw-toggle" data-modal-pw="accCurPw"></button>
             </div>
           </div>
           <div class="form-group">
             <label class="form-label">New Password</label>
             <div class="pw-wrap">
               <input id="accNewPw" class="input" type="password" placeholder="New Password" />
-              <button type="button" class="pw-toggle" data-modal-pw="accNewPw">👁</button>
+              <button type="button" class="pw-toggle" data-modal-pw="accNewPw"></button>
             </div>
           </div>
           <div class="form-group">
             <label class="form-label">Confirm New Password</label>
             <div class="pw-wrap">
               <input id="accConfPw" class="input" type="password" placeholder="Confirm New Password" />
-              <button type="button" class="pw-toggle" data-modal-pw="accConfPw">👁</button>
+              <button type="button" class="pw-toggle" data-modal-pw="accConfPw"></button>
             </div>
           </div>
         </div>
@@ -329,7 +364,7 @@
             <label class="form-label">Confirm Password to Delete</label>
             <div class="pw-wrap">
               <input id="delAccPw" class="input" type="password" placeholder="Password" required />
-              <button type="button" class="pw-toggle" data-modal-pw="delAccPw">👁</button>
+              <button type="button" class="pw-toggle" data-modal-pw="delAccPw"></button>
             </div>
           </div>
           <div style="display:flex;gap:8px;justify-content:flex-end">
@@ -343,13 +378,7 @@
     $('modalBody')
       .querySelectorAll('[data-modal-pw]')
       .forEach((btn) => {
-        btn.onclick = () => {
-          const inp = $(btn.dataset.modalPw);
-          if (!inp) return;
-          const showing = inp.type === 'text';
-          inp.type = showing ? 'password' : 'text';
-          btn.textContent = showing ? '👁' : '🙈';
-        };
+        bindPasswordToggle(btn, $(btn.dataset.modalPw));
       });
 
     $('cancelAcc').onclick = closeModal;
@@ -1022,6 +1051,7 @@
 
   async function selectRoom(roomId) {
     state.activeRoomId = roomId;
+    $('chatInput').value = '';
     const room = state.rooms.find((r) => r.id === roomId);
     $('viewChat').classList.add('room-selected');
     $('chatEmptyState').classList.add('hidden');

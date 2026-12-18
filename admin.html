@@ -100,6 +100,53 @@
     .tag.open { background: rgba(16,185,129,0.16); color: #10b981; }
     .tag.used { background: rgba(244,63,94,0.16); color: #f43f5e; }
     .tag.exp { background: rgba(245,158,11,0.16); color: #f59e0b; }
+    .bar-track {
+      width: 100%;
+      height: 10px;
+      background: #080b11;
+      border: 1px solid #232d42;
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 10px 0 8px;
+    }
+    .bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #06b6d4, #10b981);
+      width: 0%;
+      transition: width 0.3s ease;
+    }
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .stat-pill {
+      background: #080b11;
+      border: 1px solid #1e293b;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 11px;
+      color: #94a3b8;
+    }
+    .stat-pill strong {
+      display: block;
+      font-size: 14px;
+      color: #f1f5f9;
+      margin-top: 2px;
+    }
+    .pw-btn {
+      position: absolute;
+      right: 6px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: transparent;
+      color: #94a3b8;
+      padding: 4px 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
   </style>
 </head>
 <body>
@@ -110,7 +157,7 @@
       <form id="adminLoginForm">
         <div style="position:relative;margin-bottom:12px">
           <input id="adminKeyInput" type="password" placeholder="Password" style="width:100%;padding-right:42px;font-size:16px" required />
-          <button type="button" id="toggleAdminPw" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);background:transparent;color:#94a3b8;padding:4px 8px;font-size:14px">👁</button>
+          <button type="button" id="toggleAdminPw" class="pw-btn" aria-label="Show password"></button>
         </div>
         <button id="adminLoginBtn" type="submit" style="width:100%">Login</button>
         <div id="loginErr" class="msg err hidden"></div>
@@ -126,6 +173,16 @@
         <button class="sec sm" onclick="loadAll()">Refresh</button>
         <button class="danger sm" onclick="lockAdmin()">Logout</button>
       </div>
+    </div>
+
+    <div class="box">
+      <div class="section-title">DATABASE STORAGE</div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap">
+        <div id="storageUsedText" style="font-size:14px;font-weight:900">-- MB / 512 MB</div>
+        <div id="storageFreeText" style="font-size:11px;color:#10b981">-- MB available</div>
+      </div>
+      <div class="bar-track"><div id="storageBarFill" class="bar-fill"></div></div>
+      <div id="storageCounts" class="stat-grid"></div>
     </div>
 
     <div class="box">
@@ -180,12 +237,16 @@
       showPanel(false);
     }
 
-    document.getElementById('toggleAdminPw').onclick = () => {
+    const EYE_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+    const EYE_OFF_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-6.5 0-10-7-10-7a21.77 21.77 0 0 1 5.06-5.94"/><path d="M9.9 4.24A10.94 10.94 0 0 1 12 5c6.5 0 10 7 10 7a21.8 21.8 0 0 1-3.17 4.35"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+
+    const toggleAdminBtn = document.getElementById('toggleAdminPw');
+    toggleAdminBtn.innerHTML = EYE_SVG;
+    toggleAdminBtn.onclick = () => {
       const inp = document.getElementById('adminKeyInput');
-      const btn = document.getElementById('toggleAdminPw');
       const showing = inp.type === 'text';
       inp.type = showing ? 'password' : 'text';
-      btn.textContent = showing ? '👁' : '🙈';
+      toggleAdminBtn.innerHTML = showing ? EYE_SVG : EYE_OFF_SVG;
     };
 
     document.getElementById('adminLoginForm').onsubmit = async (e) => {
@@ -198,12 +259,14 @@
         const res = await fetch('/api/admin', { headers: { 'x-admin-key': key } });
         const data = await res.json();
         if (!res.ok) {
+          document.getElementById('adminKeyInput').value = '';
           errEl.textContent = data.error || 'Invalid password.';
           errEl.classList.remove('hidden');
           return;
         }
         adminKey = key;
         sessionStorage.setItem(SESSION_KEY, key);
+        document.getElementById('adminKeyInput').value = '';
         showPanel(true);
         renderAll(data);
       } catch (err) {
@@ -220,7 +283,33 @@
       renderAll(data);
     }
 
+    function renderStorage(storage) {
+      if (!storage) return;
+      const usedMb = storage.usedBytes / (1024 * 1024);
+      const limitMb = storage.limitBytes / (1024 * 1024);
+      const freeMb = Math.max(0, limitMb - usedMb);
+      const pct = Math.min(100, (usedMb / limitMb) * 100);
+      document.getElementById('storageUsedText').textContent = `${usedMb.toFixed(2)} MB / ${limitMb.toFixed(0)} MB (${pct.toFixed(1)}%)`;
+      document.getElementById('storageFreeText').textContent = `${freeMb.toFixed(2)} MB available`;
+      const fill = document.getElementById('storageBarFill');
+      fill.style.width = `${Math.max(1.5, pct)}%`;
+      fill.style.background = pct > 85 ? '#f43f5e' : (pct > 65 ? '#f59e0b' : 'linear-gradient(90deg, #06b6d4, #10b981)');
+
+      const c = storage.counts || {};
+      document.getElementById('storageCounts').innerHTML = [
+        ['Accounts', c.users ?? 0],
+        ['Projects', c.projects ?? 0],
+        ['Notes', c.notes ?? 0],
+        ['Chats', c.rooms ?? 0],
+        ['Messages', c.messages ?? 0],
+        ['Tags', c.tags ?? 0],
+      ]
+        .map(([k, v]) => `<div class="stat-pill">${k}<strong>${v}</strong></div>`)
+        .join('');
+    }
+
     function renderAll(data) {
+      renderStorage(data.storage);
       renderUsers(data.users || []);
       renderInvites(data.invites || []);
     }
