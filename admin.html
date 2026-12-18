@@ -182,6 +182,14 @@
         <div id="storageFreeText" style="font-size:11px;color:#10b981">-- MB available</div>
       </div>
       <div class="bar-track"><div id="storageBarFill" class="bar-fill"></div></div>
+      <div id="blobStorageWrap" class="hidden" style="margin-top:14px;padding-top:12px;border-top:1px solid #1e293b">
+        <div class="section-title" style="margin-bottom:6px">IMAGE STORAGE (DAPIC BLOB)</div>
+        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap">
+          <div id="blobUsedText" style="font-size:14px;font-weight:900">-- MB / 1024 MB</div>
+          <div id="blobFreeText" style="font-size:11px;color:#10b981">-- MB available</div>
+        </div>
+        <div class="bar-track"><div id="blobBarFill" class="bar-fill"></div></div>
+      </div>
       <div id="storageCounts" class="stat-grid"></div>
     </div>
 
@@ -294,6 +302,22 @@
       const fill = document.getElementById('storageBarFill');
       fill.style.width = `${Math.max(1.5, pct)}%`;
       fill.style.background = pct > 85 ? '#f43f5e' : (pct > 65 ? '#f59e0b' : 'linear-gradient(90deg, #06b6d4, #10b981)');
+
+      const blobWrap = document.getElementById('blobStorageWrap');
+      if (storage.blob) {
+        blobWrap.classList.remove('hidden');
+        const bUsedMb = storage.blob.usedBytes / (1024 * 1024);
+        const bLimitMb = storage.blob.limitBytes / (1024 * 1024);
+        const bFreeMb = Math.max(0, bLimitMb - bUsedMb);
+        const bPct = Math.min(100, (bUsedMb / bLimitMb) * 100);
+        document.getElementById('blobUsedText').textContent = `${bUsedMb.toFixed(2)} MB / 1 GB (${bPct.toFixed(1)}% • ${storage.blob.fileCount} files)`;
+        document.getElementById('blobFreeText').textContent = `${bFreeMb.toFixed(2)} MB available`;
+        const bFill = document.getElementById('blobBarFill');
+        bFill.style.width = `${Math.max(1.5, bPct)}%`;
+        bFill.style.background = bPct > 85 ? '#f43f5e' : (bPct > 65 ? '#f59e0b' : 'linear-gradient(90deg, #06b6d4, #10b981)');
+      } else {
+        blobWrap.classList.add('hidden');
+      }
 
       const c = storage.counts || {};
       document.getElementById('storageCounts').innerHTML = [

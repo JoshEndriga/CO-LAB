@@ -81,6 +81,64 @@
     return data;
   }
 
+  function compressImageToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Failed to read image'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Invalid image file'));
+        img.onload = () => {
+          const maxDim = 1600;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            const scale = maxDim / Math.max(width, height);
+            width = Math.round(width * scale);
+            height = Math.round(height * scale);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.84);
+          const base64 = dataUrl.split(',')[1] || '';
+          resolve({ dataBase64: base64, contentType: 'image/jpeg' });
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function uploadImageFile(file, scope) {
+    const compressed = await compressImageToBase64(file);
+    return api('/api/upload', {
+      method: 'POST',
+      body: JSON.stringify({ ...compressed, scope }),
+    });
+  }
+
+  function openImageLightbox(url, dapicCode = null) {
+    openModal(
+      dapicCode ? `DaPic #${dapicCode}` : 'Image',
+      `<div style="text-align:center">
+        <img src="${esc(url)}" style="max-width:100%;max-height:70vh;border-radius:10px;border:1px solid var(--border)" />
+        <div class="modal-actions" style="justify-content:space-between;margin-top:12px">
+          ${dapicCode ? `<button type="button" class="btn btn-ghost btn-sm mono" id="copyCodeLight">Copy Code: ${esc(dapicCode)}</button>` : '<span></span>'}
+          <a href="${esc(url)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="text-decoration:none">Open Full</a>
+        </div>
+      </div>`
+    );
+    const cp = $('copyCodeLight');
+    if (cp && dapicCode) {
+      cp.onclick = () => {
+        navigator.clipboard?.writeText(dapicCode).catch(() => {});
+        showToast(`Copied DaPic code: ${dapicCode}`);
+      };
+    }
+  }
+
   const EYE_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
   const EYE_OFF_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-6.5 0-10-7-10-7a21.77 21.77 0 0 1 5.06-5.94"/><path d="M9.9 4.24A10.94 10.94 0 0 1 12 5c6.5 0 10 7 10 7a21.8 21.8 0 0 1-3.17 4.35"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
 
@@ -902,7 +960,8 @@
             </div>
             <button class="btn btn-primary btn-sm" data-ncopy="${esc(n.id)}">Copy</button>
           </div>
-          <pre class="note-pre mono">${esc(n.content)}</pre>
+          ${n.image_url ? `<img class="note-img" src="${esc(n.image_url)}" data-zoom-img="${esc(n.image_url)}" alt="" />` : ''}
+          ${n.content ? `<pre class="note-pre mono">${esc(n.content)}</pre>` : ''}
           ${
             isMine
               ? `<div style="display:flex;justify-content:flex-end;gap:6px">
@@ -914,6 +973,10 @@
         </div>`;
       })
       .join('');
+
+    el.querySelectorAll('[data-zoom-img]').forEach((img) => {
+      img.onclick = () => openImageLightbox(img.dataset.zoomImg);
+    });
 
     el.querySelectorAll('[data-ncopy]').forEach((btn) => {
       btn.onclick = async () => {
@@ -950,6 +1013,8 @@
   }
 
   function openNoteModal(existing = null) {
+    let noteImageUrl = existing?.image_url || '';
+
     openModal(
       existing ? 'Edit Note' : 'New Note',
       `<form id="noteForm">
@@ -959,7 +1024,18 @@
         </div>
         <div class="form-group">
           <label class="form-label">Content</label>
-          <textarea id="nContent" class="textarea mono" style="min-height:170px" placeholder="Content">${esc(existing?.content || '')}</textarea>
+          <textarea id="nContent" class="textarea mono" style="min-height:150px" placeholder="Content">${esc(existing?.content || '')}</textarea>
+        </div>
+        <div class="form-group">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+            <label class="form-label" style="margin:0">Image (Optional)</label>
+            <div style="display:flex;gap:6px">
+              <input id="nImgInput" type="file" accept="image/*" class="hidden" />
+              <button type="button" class="btn btn-ghost btn-sm" id="nPickImgBtn">📷 Attach</button>
+              <button type="button" class="btn btn-danger btn-sm ${noteImageUrl ? '' : 'hidden'}" id="nRemImgBtn">Remove</button>
+            </div>
+          </div>
+          <div id="nImgPreviewWrap">${noteImageUrl ? `<img class="note-img" src="${esc(noteImageUrl)}" alt="" />` : ''}</div>
         </div>
         <label class="member-pick" style="margin-top:6px">
           <input id="nShared" type="checkbox" ${existing?.is_shared ? 'checked' : ''} />
@@ -967,10 +1043,37 @@
         </label>
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" id="nCancel">Cancel</button>
-          <button type="submit" class="btn btn-primary">Save</button>
+          <button type="submit" class="btn btn-primary" id="nSaveBtn">Save</button>
         </div>
       </form>`
     );
+
+    $('nPickImgBtn').onclick = () => $('nImgInput').click();
+    $('nRemImgBtn').onclick = () => {
+      noteImageUrl = '';
+      $('nImgPreviewWrap').innerHTML = '';
+      $('nRemImgBtn').classList.add('hidden');
+    };
+    $('nImgInput').onchange = async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      $('nPickImgBtn').textContent = 'Uploading...';
+      $('nPickImgBtn').disabled = true;
+      try {
+        const uploaded = await uploadImageFile(file, 'note');
+        noteImageUrl = uploaded.url;
+        $('nImgPreviewWrap').innerHTML = `<img class="note-img" src="${esc(noteImageUrl)}" alt="" />`;
+        $('nRemImgBtn').classList.remove('hidden');
+        showToast('Image attached');
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        $('nPickImgBtn').textContent = '📷 Attach';
+        $('nPickImgBtn').disabled = false;
+      }
+    };
+
     $('nCancel').onclick = closeModal;
     $('noteForm').onsubmit = async (e) => {
       e.preventDefault();
@@ -981,11 +1084,12 @@
             id: existing?.id,
             title: $('nTitle').value.trim(),
             content: $('nContent').value,
+            imageUrl: noteImageUrl,
             isShared: $('nShared').checked,
           }),
         });
         closeModal();
-        showToast('Saved to Planning Vault!');
+        showToast('Note saved!');
         loadNotes();
       } catch (err) {
         alert(err.message);
@@ -1112,12 +1216,63 @@
             <span class="msg-time mono">${esc(time)}</span>
             <span class="msg-ttl mono" title="Expires 7 days after sent">${esc(ttl)}</span>
           </div>
-          <div class="msg-body">${esc(m.body)}</div>
+          ${m.body ? `<div class="msg-body">${esc(m.body)}</div>` : ''}
+          ${m.image_url ? `<img class="chat-img" src="${esc(m.image_url)}" data-zoom-chat="${esc(m.image_url)}" data-zoom-code="${esc(m.dapic_code || '')}" alt="" />` : ''}
+          ${m.dapic_code ? `<button type="button" class="dapic-badge mono" data-copy-dapic="${esc(m.dapic_code)}">DaPic #${esc(m.dapic_code)} • Copy</button>` : ''}
         </div>`;
       })
       .join('');
+
+    feed.querySelectorAll('[data-zoom-chat]').forEach((img) => {
+      img.onclick = () => openImageLightbox(img.dataset.zoomChat, img.dataset.zoomCode || null);
+    });
+    feed.querySelectorAll('[data-copy-dapic]').forEach((btn) => {
+      btn.onclick = () => {
+        const code = btn.dataset.copyDapic;
+        navigator.clipboard?.writeText(code).catch(() => {});
+        showToast(`Copied DaPic code: ${code}`);
+      };
+    });
+
     if (scrollBottom) feed.scrollTop = feed.scrollHeight;
   }
+
+  $('chatAttachBtn').onclick = () => {
+    if (!state.activeRoomId) return;
+    $('chatImageInput').click();
+  };
+
+  $('chatImageInput').onchange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !state.activeRoomId) return;
+    const caption = $('chatInput').value.trim();
+    $('chatAttachBtn').disabled = true;
+    $('chatSendBtn').disabled = true;
+    $('chatAttachBtn').textContent = '...';
+    try {
+      const uploaded = await uploadImageFile(file, 'chat');
+      $('chatInput').value = '';
+      await api('/api/messages', {
+        method: 'POST',
+        body: JSON.stringify({
+          roomId: state.activeRoomId,
+          body: caption,
+          imageUrl: uploaded.url,
+          dapicCode: uploaded.dapicCode,
+        }),
+      });
+      await loadMessages(true);
+      loadRooms();
+      showToast(uploaded.dapicCode ? `Sent! DaPic #${uploaded.dapicCode}` : 'Image sent!');
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      $('chatAttachBtn').disabled = false;
+      $('chatSendBtn').disabled = false;
+      $('chatAttachBtn').textContent = '📷';
+    }
+  };
 
   $('chatComposer').onsubmit = async (e) => {
     e.preventDefault();

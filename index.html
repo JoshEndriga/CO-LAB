@@ -180,8 +180,10 @@
             <div id="chatFeed" class="chat-feed"></div>
 
             <form id="chatComposer" class="chat-composer">
+              <input id="chatImageInput" type="file" accept="image/*" class="hidden" />
+              <button id="chatAttachBtn" class="btn btn-ghost" type="button" title="Attach image">📷</button>
               <input id="chatInput" class="input" type="text" placeholder="Message..." autocomplete="off" />
-              <button class="btn btn-primary" type="submit">Send</button>
+              <button id="chatSendBtn" class="btn btn-primary" type="submit">Send</button>
             </form>
           </div>
         </div>

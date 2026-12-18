@@ -28,7 +28,7 @@ export default async function handler(req, res) {
       }
 
       const messages = await sql`
-        SELECT m.id, m.room_id, m.sender_id, m.body, m.created_at,
+        SELECT m.id, m.room_id, m.sender_id, m.body, m.image_url, m.dapic_code, m.created_at,
                (m.created_at + INTERVAL '7 days') AS expires_at,
                u.nickname AS sender_nickname
         FROM colab_messages m
@@ -41,12 +41,15 @@ export default async function handler(req, res) {
       return res.status(200).json({ messages });
     }
 
-    // POST: send a message to a room
+    // POST: send a message (text and/or image) to a room
     if (req.method === 'POST') {
       const roomId = (req.body?.roomId || '').toString().trim();
       const body = (req.body?.body || '').toString().trim();
-      if (!roomId || !body) {
-        return res.status(400).json({ error: 'roomId and message body are required.' });
+      const imageUrl = (req.body?.imageUrl || '').toString().trim() || null;
+      const dapicCode = (req.body?.dapicCode || '').toString().trim() || null;
+
+      if (!roomId || (!body && !imageUrl)) {
+        return res.status(400).json({ error: 'Message text or image is required.' });
       }
       if (body.length > 4000) {
         return res.status(400).json({ error: 'Message too long (max 4000 chars).' });
@@ -62,11 +65,12 @@ export default async function handler(req, res) {
 
       const id = generateId('msg');
       await sql`
-        INSERT INTO colab_messages (id, room_id, sender_id, body)
-        VALUES (${id}, ${roomId}, ${session.uid}, ${body})
+        INSERT INTO colab_messages (id, room_id, sender_id, body, image_url, dapic_code)
+        VALUES (${id}, ${roomId}, ${session.uid}, ${body}, ${imageUrl}, ${dapicCode})
       `;
       const rows = await sql`
-        SELECT m.id, m.room_id, m.sender_id, m.body, m.created_at,
+        SELECT m.id, m.room_id, m.sender_id, m.body, m.image_url, m.dapic_code, m.created_at,
+               (m.created_at + INTERVAL '7 days') AS expires_at,
                u.nickname AS sender_nickname
         FROM colab_messages m
         JOIN colab_users u ON u.id = m.sender_id

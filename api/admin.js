@@ -1,3 +1,4 @@
+import { list } from '@vercel/blob';
 import { getDb, ensureSchema, generateInviteCode, hashPassword, setCors } from './_db.js';
 
 export default async function handler(req, res) {
@@ -47,6 +48,31 @@ export default async function handler(req, res) {
       `;
       const usedBytes = Number(sizeRows[0]?.bytes || 0);
       const limitBytes = 512 * 1024 * 1024; // 512 MB Neon free tier
+
+      let blobStorage = null;
+      if (process.env.BLOB_READ_WRITE_TOKEN) {
+        try {
+          let blobBytes = 0;
+          let blobCount = 0;
+          let cursor;
+          do {
+            const page = await list({ cursor, limit: 1000 });
+            for (const b of page.blobs) {
+              blobBytes += Number(b.size || 0);
+              blobCount += 1;
+            }
+            cursor = page.hasMore ? page.cursor : undefined;
+          } while (cursor);
+          blobStorage = {
+            usedBytes: blobBytes,
+            limitBytes: 1024 * 1024 * 1024, // 1 GB Vercel Blob free tier
+            fileCount: blobCount,
+          };
+        } catch {
+          blobStorage = null;
+        }
+      }
+
       return res.status(200).json({
         invites,
         users,
@@ -54,6 +80,7 @@ export default async function handler(req, res) {
           usedBytes,
           limitBytes,
           counts: countRows[0] || {},
+          blob: blobStorage,
         },
       });
     }

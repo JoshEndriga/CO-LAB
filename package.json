@@ -1,10 +1,11 @@
 {
   "name": "co-lab-ph",
-  "version": "0.2.1",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "description": "CO-LAB-PH — Private Project Collaboration, Prompt Planning Vault, and Direct/Group Chat.",
   "dependencies": {
-    "@neondatabase/serverless": "^0.10.4"
+    "@neondatabase/serverless": "^0.10.4",
+    "@vercel/blob": "^2.3.3"
   }
 }

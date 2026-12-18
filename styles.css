@@ -622,6 +622,32 @@ button {
   padding: 1px 6px;
 }
 .msg-body { font-size: 13px; white-space: pre-wrap; word-break: break-word; }
+.chat-img, .note-img {
+  display: block;
+  max-width: 100%;
+  max-height: 260px;
+  border-radius: 9px;
+  margin-top: 6px;
+  border: 1px solid var(--border);
+  cursor: zoom-in;
+  object-fit: cover;
+}
+.dapic-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.dapic-badge:hover {
+  border-color: var(--accent);
+}
 
 .chat-composer {
   padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));

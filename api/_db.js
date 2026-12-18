@@ -53,11 +53,13 @@ export async function ensureSchema(sql) {
       title TEXT NOT NULL,
       content TEXT NOT NULL DEFAULT '',
       project_id TEXT,
+      image_url TEXT,
       is_shared BOOLEAN NOT NULL DEFAULT FALSE,
       created_at TIMESTAMPTZ DEFAULT NOW(),
       updated_at TIMESTAMPTZ DEFAULT NOW()
     )
   `;
+  await sql`ALTER TABLE colab_notes ADD COLUMN IF NOT EXISTS image_url TEXT`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS colab_rooms (
@@ -84,10 +86,14 @@ export async function ensureSchema(sql) {
       id TEXT PRIMARY KEY,
       room_id TEXT NOT NULL REFERENCES colab_rooms(id) ON DELETE CASCADE,
       sender_id TEXT NOT NULL REFERENCES colab_users(id) ON DELETE CASCADE,
-      body TEXT NOT NULL,
+      body TEXT NOT NULL DEFAULT '',
+      image_url TEXT,
+      dapic_code TEXT,
       created_at TIMESTAMPTZ DEFAULT NOW()
     )
   `;
+  await sql`ALTER TABLE colab_messages ADD COLUMN IF NOT EXISTS image_url TEXT`;
+  await sql`ALTER TABLE colab_messages ADD COLUMN IF NOT EXISTS dapic_code TEXT`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS colab_tags (
@@ -107,13 +113,14 @@ export function generateId(prefix = '') {
 
 export function generateInviteCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const pick = (n) => {
-    const bytes = crypto.randomBytes(n);
-    let out = '';
-    for (let i = 0; i < n; i++) out += chars[bytes[i] % chars.length];
-    return out;
-  };
-  return `CL-${pick(4)}-${pick(4)}`;
+  const bytes = crypto.randomBytes(6);
+  let out = '';
+  for (let i = 0; i < 6; i++) out += chars[bytes[i] % chars.length];
+  return out;
+}
+
+export function generateDaPicCode() {
+  return String(crypto.randomInt(100000, 1000000));
 }
 
 export function hashPassword(password) {
